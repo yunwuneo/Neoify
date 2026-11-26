@@ -1,0 +1,97 @@
+#if os(macOS)
+import NeoifyCore
+import SwiftUI
+
+enum MacSidebarDestination: Hashable {
+    case nowPlaying
+    case likedSongs
+    case settings
+    case playlist(SpotifyPlaylist)
+}
+
+struct macOSRootView: View {
+    let session: AppSessionStore
+
+    @State private var selection: MacSidebarDestination? = .nowPlaying
+
+    private var libraryStore: LibraryStore { session.libraryStore }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationSplitView {
+                List(selection: $selection) {
+                    Section("控制中心") {
+                        Label("现正播放", systemImage: "play.circle.fill")
+                            .tag(MacSidebarDestination.nowPlaying)
+                        Label("设置", systemImage: "gearshape.fill")
+                            .tag(MacSidebarDestination.settings)
+                    }
+
+                    Section("音乐库") {
+                        LikedSongsRowView(count: libraryStore.savedTracksTotal)
+                            .tag(MacSidebarDestination.likedSongs)
+                    }
+
+                    Section("我的歌单") {
+                        if libraryStore.isLoadingPlaylists && libraryStore.playlists.isEmpty {
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            ForEach(libraryStore.playlists) { playlist in
+                                PlaylistRowView(playlist: playlist)
+                                    .tag(MacSidebarDestination.playlist(playlist))
+                                    .onAppear {
+                                        Task {
+                                            await libraryStore.loadMorePlaylistsIfNeeded(currentPlaylistID: playlist.id)
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                }
+                .listStyle(.sidebar)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            Task {
+                                async let playlistsTask: Void = libraryStore.loadPlaylists(reset: true)
+                                async let savedTask: Void = libraryStore.loadSavedTracks(reset: true)
+                                _ = await (playlistsTask, savedTask)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .help("刷新歌单与我点赞的歌曲")
+                    }
+                }
+            } detail: {
+                switch selection {
+                case .nowPlaying, .none:
+                    NowPlayingDetailView(session: session)
+                        .navigationTitle("现正播放")
+                case .likedSongs:
+                    LikedSongsDetailView(session: session)
+                case .settings:
+                    SettingsView(session: session)
+                case .playlist(let playlist):
+                    PlaylistDetailView(session: session, playlist: playlist)
+                }
+            }
+
+            MiniPlayerBar(session: session) {
+                selection = .nowPlaying
+            }
+        }
+        .frame(minWidth: 820, minHeight: 540)
+        .task {
+            if libraryStore.playlists.isEmpty {
+                await libraryStore.loadPlaylists(reset: true)
+            }
+            if libraryStore.savedTracksTotal == nil {
+                await libraryStore.loadSavedTracks(reset: true)
+            }
+        }
+    }
+}
+#endif

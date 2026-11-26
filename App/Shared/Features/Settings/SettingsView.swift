@@ -1,0 +1,191 @@
+import NeoifyCore
+import SwiftUI
+
+struct SettingsView: View {
+    let session: AppSessionStore
+
+    @State private var clientIDDraft = ""
+    @State private var didCopyRedirectURI = false
+    @State private var showSignOutConfirmation = false
+
+    private var playerStore: PlayerStore { session.playerStore }
+
+    var body: some View {
+        Form {
+            accountSection
+            clientIDSection
+            diagnosticsSection
+        }
+        .formStyle(.grouped)
+        .navigationTitle("设置")
+        .onAppear {
+            clientIDDraft = session.clientIDStatus.keychainOverrideValue ?? ""
+        }
+        .confirmationDialog(
+            "确定退出当前 Spotify 账号？",
+            isPresented: $showSignOutConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("退出登录", role: .destructive) {
+                Task { await session.signOut() }
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private var accountSection: some View {
+        Section("Spotify 账号") {
+            if let user = session.currentUser {
+                HStack(spacing: 12) {
+                    ArtworkView(url: user.avatarURL, cornerRadius: 22, placeholderSymbol: "person.fill")
+                        .frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(user.bestName)
+                            .font(.headline)
+                        HStack(spacing: 6) {
+                            if let product = user.product, !product.isEmpty {
+                                Text(product.capitalized)
+                            }
+                            if let country = user.country, !country.isEmpty {
+                                Text("· \(country)")
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+
+                Button(role: .destructive) {
+                    showSignOutConfirmation = true
+                } label: {
+                    Label("退出 Spotify 登录", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            } else {
+                Text("当前未登录")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var clientIDSection: some View {
+        Section {
+            LabeledContent("当前生效来源") {
+                Text(sourceLabel)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let activeID = session.clientIDStatus.clientID {
+                LabeledContent("当前 Client ID") {
+                    Text(maskedClientID(activeID))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("填写个人 Keychain Client ID 覆盖", text: $clientIDDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+
+                HStack(spacing: 10) {
+                    Button("保存并重新授权") {
+                        Task { await session.saveClientIDOverride(clientIDDraft) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
+                    .disabled(clientIDDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    if session.clientIDStatus.source == .keychainOverride {
+                        Button("清除覆盖") {
+                            Task {
+                                await session.clearClientIDOverride()
+                                clientIDDraft = ""
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            HStack {
+                Text("Redirect URI")
+                Spacer()
+                Text(SpotifyOAuthConfiguration.redirectURI)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Button {
+                    ClipboardHelper.copy(SpotifyOAuthConfiguration.redirectURI)
+                    didCopyRedirectURI = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        didCopyRedirectURI = false
+                    }
+                } label: {
+                    Image(systemName: didCopyRedirectURI ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(.borderless)
+            }
+        } header: {
+            Text("开发者 Client ID（BYOK）")
+        } footer: {
+            Text("优先级：Keychain 个人覆盖 > 本地 Secrets.xcconfig 默认值。修改 Client ID 会安全清除旧令牌并要求重新授权。")
+        }
+    }
+
+    private var diagnosticsSection: some View {
+        Section("同步与配额诊断") {
+            LabeledContent("前台轮询状态") {
+                Text(playerStore.isForegroundActive ? "运行中" : "已挂起")
+                    .foregroundStyle(playerStore.isForegroundActive ? .green : .secondary)
+            }
+
+            LabeledContent("当前轮询间隔") {
+                Text("\(Int(playerStore.currentPollingIntervalSeconds.rounded())) 秒")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+
+            LabeledContent("配额限流状态") {
+                if playerStore.isRateLimited {
+                    Text("冷却中（剩余 \(playerStore.rateLimitRemainingSeconds) 秒）")
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("正常")
+                        .foregroundStyle(.green)
+                }
+            }
+
+            if let synced = playerStore.lastSyncedAt {
+                LabeledContent("上次同步时间") {
+                    Text(synced, style: .time)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Button {
+                Task { await playerStore.refreshPlaybackState(includeQueue: true) }
+            } label: {
+                Label("立即同步播放状态", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .disabled(playerStore.isRateLimited)
+        }
+    }
+
+    private var sourceLabel: String {
+        switch session.clientIDStatus.source {
+        case .keychainOverride: return "Keychain 覆盖"
+        case .buildDefault: return "Secrets.xcconfig 默认"
+        case .unconfigured: return "未配置"
+        }
+    }
+
+    private func maskedClientID(_ id: String) -> String {
+        guard id.count > 10 else { return id }
+        return "\(id.prefix(6))…\(id.suffix(4))"
+    }
+}

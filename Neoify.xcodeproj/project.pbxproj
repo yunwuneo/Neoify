@@ -1,0 +1,612 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0C4BFFA023C63A7BD2F20426 /* ProgressScrubberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBF2FE6E561EF7CF083BE7C6 /* ProgressScrubberView.swift */; };
+		17D52B8887769D6B69E2E20A /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89781250D48A8C849A12E08 /* SettingsView.swift */; };
+		222AFB870E9F4BF8755930B6 /* MiniPlayerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 781DC34DBC1405B8CE34DAB4 /* MiniPlayerBar.swift */; };
+		29250ED8F6DB69E75E7DAE9B /* QueueSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 385379E30CEF9C9947A9F907 /* QueueSheetView.swift */; };
+		2BA5977AB8081D948E10D7E1 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C6C43CC6635AF338F92B01 /* OnboardingView.swift */; };
+		2DD45EA212353DFD4E1F212D /* NowPlayingDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5DF4336C7902FE2F085A467 /* NowPlayingDetailView.swift */; };
+		39EAB392D08022709C6E71DE /* MiniPlayerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 781DC34DBC1405B8CE34DAB4 /* MiniPlayerBar.swift */; };
+		3FD7CEED715F0A469BDFBAE5 /* ClipboardHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1B1CB84FE9E9831FA88183 /* ClipboardHelper.swift */; };
+		48419A17F584A298FC30CD58 /* QueueSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 385379E30CEF9C9947A9F907 /* QueueSheetView.swift */; };
+		4CC5B211C9493D4F9F7C91CE /* ArtworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E772CFFD4A27A326AC33B967 /* ArtworkView.swift */; };
+		5185469DD688BA1504A39F72 /* DevicePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F9B214FD9935B0B84F5DA6 /* DevicePickerView.swift */; };
+		5B523233F5A03C1CF891E47A /* WebAuthSessionPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AFB0E0A14D3BEEF3F4C8403 /* WebAuthSessionPresenter.swift */; };
+		60217BC8170FFE8034303396 /* NowPlayingDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5DF4336C7902FE2F085A467 /* NowPlayingDetailView.swift */; };
+		6EC3127449A4B892F1CD1496 /* ArtworkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E772CFFD4A27A326AC33B967 /* ArtworkView.swift */; };
+		7057215506797C5E1ABCFD46 /* LikedSongsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E41ABCFB96C24A4104EA014D /* LikedSongsDetailView.swift */; };
+		7C53A70A47E235E5661AAF0A /* LikedSongsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E41ABCFB96C24A4104EA014D /* LikedSongsDetailView.swift */; };
+		813AD2F375D445138D1343A8 /* macOSRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8B83104AEA6A8067B346332 /* macOSRootView.swift */; };
+		863E37EA875721007C1DDEA0 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C6C43CC6635AF338F92B01 /* OnboardingView.swift */; };
+		888E62A594CDD92FE2266269 /* DevicePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F9B214FD9935B0B84F5DA6 /* DevicePickerView.swift */; };
+		8A538119ED98F6A17F3ADA1D /* NeoifyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE10E1431937067537D97AB /* NeoifyApp.swift */; };
+		923732727E1A6BE67524A735 /* ProgressScrubberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBF2FE6E561EF7CF083BE7C6 /* ProgressScrubberView.swift */; };
+		98853BD2E091746A68C5CC19 /* PlaylistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5391752D93BE2A37F5DF871B /* PlaylistDetailView.swift */; };
+		A42FB767858CF3983365568B /* NeoifyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 68E2D5A60E4F2FB136380394 /* NeoifyCore */; };
+		A4D872E5D6882F6FE12A9F99 /* PlaylistsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9A48AD6B604E6593456BC0 /* PlaylistsListView.swift */; };
+		BCD4BAFCBCDF2777CC7BE8FC /* NeoifyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCE10E1431937067537D97AB /* NeoifyApp.swift */; };
+		BD7F624EA0DF0AFF8B74187D /* MenuBarPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8443E184F605D0DA6713D4A7 /* MenuBarPlayerView.swift */; };
+		C527397F05F1AF2803D2A6EF /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89781250D48A8C849A12E08 /* SettingsView.swift */; };
+		CA75EBD9ACF6DCCB835B1FDC /* iOSRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ECB2CC7204D4947AD05CB32 /* iOSRootView.swift */; };
+		D8F882841327DAC749A495EC /* PlaylistsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C9A48AD6B604E6593456BC0 /* PlaylistsListView.swift */; };
+		E45675219A14D800147A84DD /* WebAuthSessionPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AFB0E0A14D3BEEF3F4C8403 /* WebAuthSessionPresenter.swift */; };
+		E5247B06C9950EC912F6C48B /* NeoifyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 8C2081D93295BE1F9C94A4AF /* NeoifyCore */; };
+		EB753DB157260A807D2F3C69 /* ClipboardHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1B1CB84FE9E9831FA88183 /* ClipboardHelper.swift */; };
+		EDABEBEC56FFE414C459ABB4 /* PlaylistDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5391752D93BE2A37F5DF871B /* PlaylistDetailView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		18F9B214FD9935B0B84F5DA6 /* DevicePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicePickerView.swift; sourceTree = "<group>"; };
+		385379E30CEF9C9947A9F907 /* QueueSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueSheetView.swift; sourceTree = "<group>"; };
+		47C6C43CC6635AF338F92B01 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		5391752D93BE2A37F5DF871B /* PlaylistDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistDetailView.swift; sourceTree = "<group>"; };
+		65B364D954B106ED9B6CE08A /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		6AFB0E0A14D3BEEF3F4C8403 /* WebAuthSessionPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthSessionPresenter.swift; sourceTree = "<group>"; };
+		6CA0228A9E5983480E0717A9 /* NeoifyCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeoifyCore; path = Packages/NeoifyCore; sourceTree = SOURCE_ROOT; };
+		781DC34DBC1405B8CE34DAB4 /* MiniPlayerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniPlayerBar.swift; sourceTree = "<group>"; };
+		8443E184F605D0DA6713D4A7 /* MenuBarPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPlayerView.swift; sourceTree = "<group>"; };
+		8ECB2CC7204D4947AD05CB32 /* iOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSRootView.swift; sourceTree = "<group>"; };
+		9C9A48AD6B604E6593456BC0 /* PlaylistsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistsListView.swift; sourceTree = "<group>"; };
+		A1E30F7C377A4A1873502A28 /* Neoify-iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "Neoify-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5DF4336C7902FE2F085A467 /* NowPlayingDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingDetailView.swift; sourceTree = "<group>"; };
+		A8B83104AEA6A8067B346332 /* macOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = macOSRootView.swift; sourceTree = "<group>"; };
+		BABB8FB51306887EF838A614 /* Neoify-macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Neoify-macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		C89781250D48A8C849A12E08 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		DCE10E1431937067537D97AB /* NeoifyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeoifyApp.swift; sourceTree = "<group>"; };
+		DD1B1CB84FE9E9831FA88183 /* ClipboardHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHelper.swift; sourceTree = "<group>"; };
+		E41ABCFB96C24A4104EA014D /* LikedSongsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LikedSongsDetailView.swift; sourceTree = "<group>"; };
+		E772CFFD4A27A326AC33B967 /* ArtworkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkView.swift; sourceTree = "<group>"; };
+		FBF2FE6E561EF7CF083BE7C6 /* ProgressScrubberView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressScrubberView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		37916C1F4DC38EFF359DAE7E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5247B06C9950EC912F6C48B /* NeoifyCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F53CDF9FD046F05954573167 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A42FB767858CF3983365568B /* NeoifyCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		037B6BF900D650613B863B9B /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				47C6C43CC6635AF338F92B01 /* OnboardingView.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
+		19AB3364CAFB2D057BB06E4F /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				65B364D954B106ED9B6CE08A /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		1C4312F18A830F893D62C538 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				946224941227D41CB9EC1382 /* NowPlaying */,
+				037B6BF900D650613B863B9B /* Onboarding */,
+				B79F27340E8A8444BE1A234B /* Playlists */,
+				8A80400D2B52BEEE4E287F5C /* Settings */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		211CAB7D0F5EA04CD74000EE = {
+			isa = PBXGroup;
+			children = (
+				BF8FC841402D5B679B5DC218 /* App */,
+				19AB3364CAFB2D057BB06E4F /* Config */,
+				562C7B0DB8CA7A5B6F271F46 /* Packages */,
+				DB240AAD2984C54AE9CD6CEC /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		562C7B0DB8CA7A5B6F271F46 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				6CA0228A9E5983480E0717A9 /* NeoifyCore */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		714D745170D7218514AAEE5F /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				DCB0352F06900DC5EA331B54 /* Auth */,
+				E1D5E2E68127DAABA8E968A6 /* DesignSystem */,
+				1C4312F18A830F893D62C538 /* Features */,
+				DCE10E1431937067537D97AB /* NeoifyApp.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		8A80400D2B52BEEE4E287F5C /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				C89781250D48A8C849A12E08 /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		946224941227D41CB9EC1382 /* NowPlaying */ = {
+			isa = PBXGroup;
+			children = (
+				18F9B214FD9935B0B84F5DA6 /* DevicePickerView.swift */,
+				781DC34DBC1405B8CE34DAB4 /* MiniPlayerBar.swift */,
+				A5DF4336C7902FE2F085A467 /* NowPlayingDetailView.swift */,
+				FBF2FE6E561EF7CF083BE7C6 /* ProgressScrubberView.swift */,
+				385379E30CEF9C9947A9F907 /* QueueSheetView.swift */,
+			);
+			path = NowPlaying;
+			sourceTree = "<group>";
+		};
+		A6E96A228930D2291BC75966 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				8ECB2CC7204D4947AD05CB32 /* iOSRootView.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		B79F27340E8A8444BE1A234B /* Playlists */ = {
+			isa = PBXGroup;
+			children = (
+				E41ABCFB96C24A4104EA014D /* LikedSongsDetailView.swift */,
+				5391752D93BE2A37F5DF871B /* PlaylistDetailView.swift */,
+				9C9A48AD6B604E6593456BC0 /* PlaylistsListView.swift */,
+			);
+			path = Playlists;
+			sourceTree = "<group>";
+		};
+		BF8FC841402D5B679B5DC218 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A6E96A228930D2291BC75966 /* iOS */,
+				C22F4D774C982635B614B12F /* macOS */,
+				714D745170D7218514AAEE5F /* Shared */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		C22F4D774C982635B614B12F /* macOS */ = {
+			isa = PBXGroup;
+			children = (
+				A8B83104AEA6A8067B346332 /* macOSRootView.swift */,
+				8443E184F605D0DA6713D4A7 /* MenuBarPlayerView.swift */,
+			);
+			path = macOS;
+			sourceTree = "<group>";
+		};
+		DB240AAD2984C54AE9CD6CEC /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1E30F7C377A4A1873502A28 /* Neoify-iOS.app */,
+				BABB8FB51306887EF838A614 /* Neoify-macOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		DCB0352F06900DC5EA331B54 /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				6AFB0E0A14D3BEEF3F4C8403 /* WebAuthSessionPresenter.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		E1D5E2E68127DAABA8E968A6 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				E772CFFD4A27A326AC33B967 /* ArtworkView.swift */,
+				DD1B1CB84FE9E9831FA88183 /* ClipboardHelper.swift */,
+			);
+			path = DesignSystem;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		31AC86D544C5FD987397E8B7 /* Neoify-macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C577C6E0CCF59B6BC1DBC03B /* Build configuration list for PBXNativeTarget "Neoify-macOS" */;
+			buildPhases = (
+				661E9CBDC254264C2A26E6B9 /* Sources */,
+				37916C1F4DC38EFF359DAE7E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Neoify-macOS";
+			packageProductDependencies = (
+				8C2081D93295BE1F9C94A4AF /* NeoifyCore */,
+			);
+			productName = "Neoify-macOS";
+			productReference = BABB8FB51306887EF838A614 /* Neoify-macOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		FE76F2DB59C4F7E7177A629A /* Neoify-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0E98DD975080F22C026F0EA1 /* Build configuration list for PBXNativeTarget "Neoify-iOS" */;
+			buildPhases = (
+				7B787842E75E7A2EEE2FB86A /* Sources */,
+				F53CDF9FD046F05954573167 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Neoify-iOS";
+			packageProductDependencies = (
+				68E2D5A60E4F2FB136380394 /* NeoifyCore */,
+			);
+			productName = "Neoify-iOS";
+			productReference = A1E30F7C377A4A1873502A28 /* Neoify-iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		77AE6AC7A84D937106A9A171 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					31AC86D544C5FD987397E8B7 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					FE76F2DB59C4F7E7177A629A = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 9419032372454F3B4576B57E /* Build configuration list for PBXProject "Neoify" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 211CAB7D0F5EA04CD74000EE;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				B998AE098C252955045F3D39 /* XCLocalSwiftPackageReference "Packages/NeoifyCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = DB240AAD2984C54AE9CD6CEC /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				FE76F2DB59C4F7E7177A629A /* Neoify-iOS */,
+				31AC86D544C5FD987397E8B7 /* Neoify-macOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		661E9CBDC254264C2A26E6B9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6EC3127449A4B892F1CD1496 /* ArtworkView.swift in Sources */,
+				3FD7CEED715F0A469BDFBAE5 /* ClipboardHelper.swift in Sources */,
+				5185469DD688BA1504A39F72 /* DevicePickerView.swift in Sources */,
+				7057215506797C5E1ABCFD46 /* LikedSongsDetailView.swift in Sources */,
+				BD7F624EA0DF0AFF8B74187D /* MenuBarPlayerView.swift in Sources */,
+				39EAB392D08022709C6E71DE /* MiniPlayerBar.swift in Sources */,
+				8A538119ED98F6A17F3ADA1D /* NeoifyApp.swift in Sources */,
+				2DD45EA212353DFD4E1F212D /* NowPlayingDetailView.swift in Sources */,
+				2BA5977AB8081D948E10D7E1 /* OnboardingView.swift in Sources */,
+				98853BD2E091746A68C5CC19 /* PlaylistDetailView.swift in Sources */,
+				A4D872E5D6882F6FE12A9F99 /* PlaylistsListView.swift in Sources */,
+				0C4BFFA023C63A7BD2F20426 /* ProgressScrubberView.swift in Sources */,
+				48419A17F584A298FC30CD58 /* QueueSheetView.swift in Sources */,
+				17D52B8887769D6B69E2E20A /* SettingsView.swift in Sources */,
+				E45675219A14D800147A84DD /* WebAuthSessionPresenter.swift in Sources */,
+				813AD2F375D445138D1343A8 /* macOSRootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B787842E75E7A2EEE2FB86A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4CC5B211C9493D4F9F7C91CE /* ArtworkView.swift in Sources */,
+				EB753DB157260A807D2F3C69 /* ClipboardHelper.swift in Sources */,
+				888E62A594CDD92FE2266269 /* DevicePickerView.swift in Sources */,
+				7C53A70A47E235E5661AAF0A /* LikedSongsDetailView.swift in Sources */,
+				222AFB870E9F4BF8755930B6 /* MiniPlayerBar.swift in Sources */,
+				BCD4BAFCBCDF2777CC7BE8FC /* NeoifyApp.swift in Sources */,
+				60217BC8170FFE8034303396 /* NowPlayingDetailView.swift in Sources */,
+				863E37EA875721007C1DDEA0 /* OnboardingView.swift in Sources */,
+				EDABEBEC56FFE414C459ABB4 /* PlaylistDetailView.swift in Sources */,
+				D8F882841327DAC749A495EC /* PlaylistsListView.swift in Sources */,
+				923732727E1A6BE67524A735 /* ProgressScrubberView.swift in Sources */,
+				29250ED8F6DB69E75E7DAE9B /* QueueSheetView.swift in Sources */,
+				C527397F05F1AF2803D2A6EF /* SettingsView.swift in Sources */,
+				5B523233F5A03C1CF891E47A /* WebAuthSessionPresenter.swift in Sources */,
+				CA75EBD9ACF6DCCB835B1FDC /* iOSRootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		032A6738A297AEBF7CE22A7E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/iOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).ios";
+				PRODUCT_NAME = Neoify;
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1B77B1173BA7B303759592CD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/iOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).ios";
+				PRODUCT_NAME = Neoify;
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		21B4EBA2A264146099F857EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 65B364D954B106ED9B6CE08A /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AFBC45669DFA0D24D20C9F86 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 65B364D954B106ED9B6CE08A /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		EDB28E6D5882D3AFB37503B6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/macOS/Neoify.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = App/macOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).macos";
+				PRODUCT_NAME = Neoify;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		FA989BE4D4423E6110E6BBA6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/macOS/Neoify.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = App/macOS/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).macos";
+				PRODUCT_NAME = Neoify;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0E98DD975080F22C026F0EA1 /* Build configuration list for PBXNativeTarget "Neoify-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				032A6738A297AEBF7CE22A7E /* Debug */,
+				1B77B1173BA7B303759592CD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9419032372454F3B4576B57E /* Build configuration list for PBXProject "Neoify" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AFBC45669DFA0D24D20C9F86 /* Debug */,
+				21B4EBA2A264146099F857EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C577C6E0CCF59B6BC1DBC03B /* Build configuration list for PBXNativeTarget "Neoify-macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EDB28E6D5882D3AFB37503B6 /* Debug */,
+				FA989BE4D4423E6110E6BBA6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		B998AE098C252955045F3D39 /* XCLocalSwiftPackageReference "Packages/NeoifyCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/NeoifyCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		68E2D5A60E4F2FB136380394 /* NeoifyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NeoifyCore;
+		};
+		8C2081D93295BE1F9C94A4AF /* NeoifyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NeoifyCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 77AE6AC7A84D937106A9A171 /* Project object */;
+}
