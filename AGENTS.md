@@ -46,7 +46,7 @@
 | **读取/修改歌单曲目** | `/v1/playlists/{id}/tracks` | **`GET / POST / PUT / DELETE /v1/playlists/{id}/items`** |
 | **创建用户歌单** | `POST /v1/users/{user_id}/playlists` | **`POST /v1/me/playlists`** |
 | **当前用户歌单列表** | `GET /v1/users/{user_id}/playlists` | **`GET /v1/me/playlists`** |
-| **曲目/实体收藏读写** | `GET / PUT / DELETE /v1/me/tracks`（及 `/me/albums` 等分散接口） | **`GET / PUT / DELETE /v1/me/library`**（使用统一 Spotify URI 参数，如 `spotify:track:...`） |
+| **曲目/实体收藏读写** | `PUT / DELETE /v1/me/tracks`、`GET /v1/me/tracks/contains`（及 `/me/albums` 等分散写/查接口） | **`GET /v1/me/library/contains`、`PUT / DELETE /v1/me/library`**（使用统一 Spotify URI 参数，如 `spotify:track:...`）；分页拉取“我点赞的歌曲”列表继续使用官方保留的 **`GET /v1/me/tracks`** |
 | **OAuth 授权模式** | Implicit Grant (`response_type=token`) 或携带 `client_secret` | **Authorization Code + PKCE (`S256`)** |
 | **OAuth 回调地址** | `http://localhost:*` | **`neoify://callback`**（精确字符匹配，严禁末尾斜杠） |
 

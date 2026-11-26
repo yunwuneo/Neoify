@@ -26,7 +26,6 @@ xcuserdata/
 # Swift Package Manager
 .build/
 .swiftpm/
-Packages/
 Package.resolved
 
 # Local Secrets & Configuration (Never commit Spotify Client IDs / Tokens if kept private)

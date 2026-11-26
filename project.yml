@@ -1,0 +1,75 @@
+name: Neoify
+
+options:
+  bundleIdPrefix: com.neo.neoify
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+packages:
+  NeoifyCore:
+    path: Packages/NeoifyCore
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Neoify-iOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: App/Shared
+      - path: App/iOS
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: NeoifyCore
+    settings:
+      base:
+        PRODUCT_NAME: Neoify
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).ios
+        INFOPLIST_FILE: App/iOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+    scheme:
+      testTargets: []
+
+  Neoify-macOS:
+    type: application
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: App/Shared
+      - path: App/macOS
+        excludes:
+          - Info.plist
+          - Neoify.entitlements
+    dependencies:
+      - package: NeoifyCore
+    settings:
+      base:
+        PRODUCT_NAME: Neoify
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).macos
+        INFOPLIST_FILE: App/macOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/macOS/Neoify.entitlements
+        COMBINE_HIDPI_IMAGES: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+    scheme:
+      testTargets: []
