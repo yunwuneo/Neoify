@@ -5,8 +5,18 @@ struct PlaylistDetailView: View {
     let session: AppSessionStore
     let playlist: SpotifyPlaylist
 
+    @State private var trackForAddToPlaylist: SpotifyTrack?
+
     private var libraryStore: LibraryStore { session.libraryStore }
     private var playerStore: PlayerStore { session.playerStore }
+
+    private var resolvedPlaylist: SpotifyPlaylist {
+        libraryStore.playlists.first(where: { $0.id == playlist.id }) ?? playlist
+    }
+
+    private var canEditPlaylist: Bool {
+        resolvedPlaylist.canEdit(userID: session.currentUser?.id)
+    }
 
     private var items: [SpotifyPlaylistItem] {
         libraryStore.playlistItemsByID[playlist.id] ?? []
@@ -18,6 +28,10 @@ struct PlaylistDetailView: View {
 
     private var hasMore: Bool {
         libraryStore.playlistHasMoreByID[playlist.id] ?? false
+    }
+
+    private var loadError: LibraryStore.PlaylistItemsLoadError? {
+        libraryStore.playlistLoadErrorByID[playlist.id]
     }
 
     var body: some View {
@@ -36,6 +50,9 @@ struct PlaylistDetailView: View {
                         Spacer()
                     }
                     .padding(.vertical, 24)
+                } else if let loadError, items.isEmpty {
+                    loadErrorView(loadError)
+                        .padding(.vertical, 16)
                 } else if items.isEmpty {
                     Text("该歌单暂无可播放曲目")
                         .font(.callout)
@@ -71,7 +88,11 @@ struct PlaylistDetailView: View {
                     }
                 }
             } header: {
-                Text("曲目列表（\(items.count)）")
+                if loadError != nil && items.isEmpty {
+                    Text("曲目列表")
+                } else {
+                    Text("曲目列表（\(items.count)）")
+                }
             }
         }
         .navigationTitle(playlist.name)
@@ -85,6 +106,9 @@ struct PlaylistDetailView: View {
             if items.isEmpty {
                 await libraryStore.loadPlaylistItems(playlistID: playlist.id, reset: true)
             }
+        }
+        .sheet(item: $trackForAddToPlaylist) { track in
+            AddToPlaylistSheet(session: session, track: track)
         }
     }
 
@@ -107,11 +131,13 @@ struct PlaylistDetailView: View {
                 }
 
                 HStack(spacing: 6) {
-                    if let owner = playlist.owner?.bestName {
+                    if let owner = resolvedPlaylist.owner?.bestName {
                         Text(owner)
                     }
-                    Text("·")
-                    Text("\(playlist.itemCount) 首曲目")
+                    if let count = resolvedPlaylist.knownItemCount {
+                        Text("·")
+                        Text("\(count) 首曲目")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -130,6 +156,64 @@ struct PlaylistDetailView: View {
                 .controlSize(.small)
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private func loadErrorView(_ error: LibraryStore.PlaylistItemsLoadError) -> some View {
+        switch error {
+        case .restrictedBySpotifyPolicy:
+            VStack(spacing: 12) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 36))
+                    .foregroundStyle(.secondary)
+
+                Text("无法读取他人歌单曲目明细")
+                    .font(.headline)
+
+                Text("受 Spotify 2026 开发者模式接口策略限制，仅歌单创建者或协作者可通过 Web API 拉取歌单曲目列表；但你仍可直接远程播放整个歌单。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                Button {
+                    ClipboardHelper.triggerSelectionHaptic()
+                    Task {
+                        await playerStore.playContext(contextURI: playlist.uri)
+                    }
+                } label: {
+                    Label("直接播放该歌单", systemImage: "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+                .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity)
+        case .failed(let message):
+            VStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.title2)
+                    .foregroundStyle(.orange)
+
+                Text("曲目加载失败")
+                    .font(.headline)
+
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                Button {
+                    Task {
+                        await libraryStore.loadPlaylistItems(playlistID: playlist.id, reset: true)
+                    }
+                } label: {
+                    Label("重试", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -173,6 +257,16 @@ struct PlaylistDetailView: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
+
+            Menu {
+                trackActionButtons(for: track, isSaved: isSaved)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+            }
+            .buttonStyle(.plain)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -184,25 +278,58 @@ struct PlaylistDetailView: View {
                 )
             }
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if canEditPlaylist {
+                Button(role: .destructive) {
+                    Task {
+                        _ = await session.removeTrack(track, from: resolvedPlaylist)
+                    }
+                } label: {
+                    Label("移除", systemImage: "trash")
+                }
+            }
+        }
         .contextMenu {
-            Button {
+            trackActionButtons(for: track, isSaved: isSaved)
+        }
+    }
+
+    @ViewBuilder
+    private func trackActionButtons(for track: SpotifyTrack, isSaved: Bool) -> some View {
+        Button {
+            Task {
+                await playerStore.playContext(contextURI: playlist.uri, offsetURI: track.uri)
+            }
+        } label: {
+            Label("立即播放", systemImage: "play.fill")
+        }
+
+        Button {
+            Task { await session.addTrackToQueue(track) }
+        } label: {
+            Label("添加到待播队列", systemImage: "text.badge.plus")
+        }
+
+        Button {
+            trackForAddToPlaylist = track
+        } label: {
+            Label("添加到歌单…", systemImage: "music.note.list")
+        }
+
+        Button {
+            Task { await session.toggleTrackFavorite(uri: track.uri) }
+        } label: {
+            Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
+        }
+
+        if canEditPlaylist {
+            Divider()
+            Button(role: .destructive) {
                 Task {
-                    await playerStore.playContext(contextURI: playlist.uri, offsetURI: track.uri)
+                    _ = await session.removeTrack(track, from: resolvedPlaylist)
                 }
             } label: {
-                Label("立即播放", systemImage: "play.fill")
-            }
-
-            Button {
-                Task { await playerStore.addTrackToQueue(uri: track.uri) }
-            } label: {
-                Label("添加到待播队列", systemImage: "text.badge.plus")
-            }
-
-            Button {
-                Task { await session.toggleTrackFavorite(uri: track.uri) }
-            } label: {
-                Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
+                Label("从此歌单移除", systemImage: "trash")
             }
         }
     }

@@ -53,6 +53,7 @@
 ### 3.2 Development Mode 约束与解码容错
 1. **账号前提**：应用所有者与被控账号均须持有有效 **Spotify Premium**；Development Mode 下 Dashboard 最多配置 **5 名白名单测试用户**。
 2. **裁剪字段防御**：Development Mode 下诸如 `popularity`、艺人 `followers`、批量 `available_markets` 等深度统计字段可能缺失或受限；搜索接口单页 `limit` 上限收紧（默认按 `<= 10` 安全处理）。所有非主键/非核心展示属性在 `Codable` 模型中**必须声明为 Optional (`?`)**，禁止因次要元数据缺失导致整包解码失败。
+3. **第三方歌单曲目读取受限（`403 Forbidden`）**：2026 年 Spotify Development Mode 下，`GET /v1/playlists/{id}/items` 仅允许读取当前用户拥有或协作的歌单明细，对搜索到的第三方公开歌单或 Spotify 官方歌单会返回 `403 Forbidden`；UI 必须明确区分该接口策略受限态与空歌单态，并引导用户通过 `PUT /v1/me/player/play`（`context_uri`）直接远程播放该歌单。
 
 ### 3.3 防限流与播放状态同步引擎（防 `429 QUOTA_EXCEEDED`）
 配额按开发者账号池汇总计算，因此 `PlayerEngine` **严禁无脑高频轮询 `/v1/me/player`**：
@@ -88,6 +89,8 @@ user-modify-playback-state
 user-read-currently-playing
 playlist-read-private
 playlist-read-collaborative
+playlist-modify-public
+playlist-modify-private
 user-library-read
 user-library-modify
 ```
@@ -122,15 +125,17 @@ Neoify/
 │       │   ├── Auth/                # PKCE 生成器、KeychainStore、AuthManager (actor)
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
 │       │   ├── Models/              # DTO 与领域模型（Playlist, Track, PlaybackState, Device）
-│       │   ├── Services/            # PlayerService, PlaylistService, LibraryService
-│       │   └── Engine/              # PlayerStore (@Observable)：乐观更新、进度插值与自适应轮询
+│       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, LyricsService (LRCLIB)
+│       │   └── Engine/              # PlayerStore, LibraryStore, SearchStore, LyricsStore (@Observable)
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
 └── App/
     ├── Shared/                      # iOS & macOS 共享 SwiftUI 层
     │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup 与 macOS MenuBarExtra）
     │   ├── Features/
     │   │   ├── Onboarding/          # Client ID 配置（BYOK）与 OAuth 登录引导
-    │   │   ├── Playlists/           # 歌单列表、歌单曲目详情与点播
+    │   │   ├── Playlists/           # 歌单列表、歌单曲目详情、新建歌单与曲目增删
+    │   │   ├── Search/              # 全局搜索（曲目、专辑、艺人、歌单）
+    │   │   ├── Lyrics/              # LRCLIB 同步歌词视图与点击 Seek
     │   │   ├── NowPlaying/          # 播放控制栏、全屏/详情播放页、队列抽屉、设备切换器
     │   │   └── Settings/            # 账号状态、Client ID 覆盖管理、配额/轮询状态诊断
     │   └── DesignSystem/            # 封面异步缓存、色彩提取、Liquid Glass 控件封装
@@ -140,8 +145,9 @@ Neoify/
 
 ---
 
-## 6. 首期 MVP 功能范围与验收基线
+## 6. 分阶段功能范围与验收基线
 
+### 第一阶段（MVP，已完成）
 1. **配置与授权闭环**：支持读取默认 `Secrets.xcconfig` 或在引导页输入 `Client ID`；通过 PKCE 登录 Spotify 并稳定自动续期 Token；支持退出登录与切换 `Client ID`。
 2. **歌单浏览与点播**：拉取当前用户歌单（`/v1/me/playlists`）与歌单曲目明细（`/v1/playlists/{id}/items`，支持分页加载），支持点击整张歌单上下文播放或指定单曲起播。
 3. **现正播放全套控制**：
@@ -156,6 +162,21 @@ Neoify/
 5. **双端与菜单栏形态**：
    - **iOS**：自适应分栏/标签导航 + 底部常驻悬浮 MiniPlayer + 展开式播放控制面板。
    - **macOS**：桌面双栏/三栏主窗口 + **系统右上角 `MenuBarExtra(.window)` 常驻迷你控制面板**（无需切回主窗口即可查看曲目、切歌、调进度、点红心与切设备）。
+
+### 第二阶段（已完成：搜索、歌词与歌单/队列增强）
+1. **全局搜索**：支持按曲目、专辑、艺人、歌单搜索（`GET /v1/search`，默认 `limit <= 10` 符合 2026 Development Mode 限制），支持直接点播、加入队列、收藏与加入歌单。
+2. **第三方同步歌词（LRCLIB）**：接入 `https://lrclib.net/api/get`（附带 `/api/search` 兜底）解析 LRC 时间轴歌词与纯文本歌词；直接复用 `PlayerStore` 的本地单调时钟进度插值实现自动滚动高亮与点击歌词行 Seek，零额外 Spotify API 配额消耗。
+3. **队列与歌单操作增强**：
+   - 添加到待播队列（`POST /v1/me/player/queue`）及操作反馈；
+   - 新建歌单（`POST /v1/me/playlists`）；
+   - 向歌单添加/移除曲目（`POST / DELETE /v1/playlists/{id}/items`）。
+
+### 第三阶段（规划中）
+- **专辑 / 艺人详情页**：从曲目、搜索结果或正在播放页进入专辑与艺人详情页浏览及点播。
+- **桌面小组件（WidgetKit）**：iOS / macOS 桌面展示当前播放状态与基础控制按钮。
+
+### 第四阶段（规划中）
+- **UI/UX 深度优化与创意打磨**：封面动态取色与沉浸式氛围背景、macOS 键盘快捷键、iOS 触觉反馈与 Liquid Glass 细节精修。
 
 ---
 

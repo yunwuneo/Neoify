@@ -9,6 +9,8 @@ enum PlaylistCollectionDestination: Hashable {
 struct PlaylistsListView: View {
     let session: AppSessionStore
 
+    @State private var showCreatePlaylist = false
+
     private var libraryStore: LibraryStore { session.libraryStore }
 
     var body: some View {
@@ -61,7 +63,14 @@ struct PlaylistsListView: View {
         }
         .navigationTitle("歌单")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    showCreatePlaylist = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .help("新建歌单")
+
                 Button {
                     Task {
                         async let playlistsTask: Void = libraryStore.loadPlaylists(reset: true)
@@ -73,6 +82,9 @@ struct PlaylistsListView: View {
                 }
                 .help("刷新歌单与我点赞的歌曲")
             }
+        }
+        .sheet(isPresented: $showCreatePlaylist) {
+            CreatePlaylistSheet(session: session)
         }
         .task {
             if libraryStore.playlists.isEmpty {
@@ -144,8 +156,10 @@ struct PlaylistRowView: View {
                     if let owner = playlist.owner?.bestName {
                         Text(owner)
                     }
-                    Text("·")
-                    Text("\(playlist.itemCount) 首")
+                    if let count = playlist.knownItemCount {
+                        Text("·")
+                        Text("\(count) 首")
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)

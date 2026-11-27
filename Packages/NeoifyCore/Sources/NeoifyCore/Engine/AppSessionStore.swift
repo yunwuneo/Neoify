@@ -11,18 +11,42 @@ public final class AppSessionStore {
         case authenticated(SpotifyUser)
     }
 
+    public struct ActionFeedback: Equatable, Sendable, Identifiable {
+        public let id: UUID
+        public let message: String
+        public let systemImage: String
+        public let isError: Bool
+
+        public init(
+            id: UUID = UUID(),
+            message: String,
+            systemImage: String = "checkmark.circle.fill",
+            isError: Bool = false
+        ) {
+            self.id = id
+            self.message = message
+            self.systemImage = systemImage
+            self.isError = isError
+        }
+    }
+
     public private(set) var phase: SessionPhase = .loading
     public private(set) var clientIDStatus: ResolvedClientID
     public private(set) var isAuthenticating = false
     public private(set) var errorMessage: String?
+    public private(set) var actionFeedback: ActionFeedback?
 
     public let authManager: AuthManager
     public let apiClient: any SpotifyAPIClientProtocol
     public let userService: any UserServicing
     public let playerStore: PlayerStore
     public let libraryStore: LibraryStore
+    public let searchStore: SearchStore
+    public let lyricsStore: LyricsStore
 
+    private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
+    private var feedbackDismissTask: Task<Void, Never>?
 
     public convenience init(
         keychain: any KeychainStoring = SystemKeychainStore(),
@@ -40,6 +64,8 @@ public final class AppSessionStore {
         let playerService = PlayerService(apiClient: apiClient)
         let playlistService = PlaylistService(apiClient: apiClient)
         let libraryService = LibraryService(apiClient: apiClient)
+        let searchService = SearchService(apiClient: apiClient)
+        let lyricsService = LRCLIBLyricsService(httpClient: httpClient)
 
         self.init(
             authManager: authManager,
@@ -53,7 +79,10 @@ public final class AppSessionStore {
             libraryStore: LibraryStore(
                 playlistService: playlistService,
                 libraryService: libraryService
-            )
+            ),
+            searchStore: SearchStore(searchService: searchService, clock: clock),
+            lyricsStore: LyricsStore(lyricsService: lyricsService),
+            clock: clock
         )
     }
 
@@ -62,13 +91,19 @@ public final class AppSessionStore {
         apiClient: any SpotifyAPIClientProtocol,
         userService: any UserServicing,
         playerStore: PlayerStore,
-        libraryStore: LibraryStore
+        libraryStore: LibraryStore,
+        searchStore: SearchStore? = nil,
+        lyricsStore: LyricsStore? = nil,
+        clock: any NeoifyClock = SystemNeoifyClock()
     ) {
         self.authManager = authManager
         self.apiClient = apiClient
         self.userService = userService
         self.playerStore = playerStore
         self.libraryStore = libraryStore
+        self.searchStore = searchStore ?? SearchStore(searchService: SearchService(apiClient: apiClient), clock: clock)
+        self.lyricsStore = lyricsStore ?? LyricsStore(lyricsService: LRCLIBLyricsService(httpClient: URLSessionHTTPClient()))
+        self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,
             source: .unconfigured,
@@ -139,6 +174,9 @@ public final class AppSessionStore {
             if previousID != clientIDStatus.clientID {
                 playerStore.clearState()
                 libraryStore.clearState()
+                searchStore.clearState()
+                lyricsStore.clearState()
+                dismissFeedback()
                 phase = clientIDStatus.isConfigured ? .unauthenticated : .needsClientID
             }
         } catch {
@@ -154,6 +192,9 @@ public final class AppSessionStore {
             if previousID != clientIDStatus.clientID {
                 playerStore.clearState()
                 libraryStore.clearState()
+                searchStore.clearState()
+                lyricsStore.clearState()
+                dismissFeedback()
                 phase = clientIDStatus.isConfigured ? .unauthenticated : .needsClientID
             }
         } catch {
@@ -206,6 +247,9 @@ public final class AppSessionStore {
         try? await authManager.signOut()
         playerStore.clearState()
         libraryStore.clearState()
+        searchStore.clearState()
+        lyricsStore.clearState()
+        dismissFeedback()
         phase = clientIDStatus.isConfigured ? .unauthenticated : .needsClientID
     }
 
@@ -229,6 +273,114 @@ public final class AppSessionStore {
         if let saved = playerStore.isCurrentTrackSaved {
             libraryStore.syncSavedStateFromExternalToggle(uri: uri, isSaved: saved)
         }
+    }
+
+    @discardableResult
+    public func addTrackToQueue(_ track: SpotifyTrack) async -> Bool {
+        let succeeded = await playerStore.addTrackToQueue(uri: track.uri)
+        if succeeded {
+            showFeedback("已添加到待播队列：\(track.name)", systemImage: "text.badge.plus")
+        } else {
+            showFeedback(
+                playerStore.lastErrorMessage ?? "添加到队列失败",
+                systemImage: "exclamationmark.triangle.fill",
+                isError: true
+            )
+        }
+        return succeeded
+    }
+
+    @discardableResult
+    public func createPlaylist(
+        name: String,
+        description: String? = nil,
+        isPublic: Bool = false
+    ) async -> SpotifyPlaylist? {
+        if let created = await libraryStore.createPlaylist(
+            name: name,
+            description: description,
+            isPublic: isPublic
+        ) {
+            showFeedback("已创建歌单「\(created.name)」", systemImage: "music.note.list")
+            return created
+        } else {
+            showFeedback(
+                libraryStore.lastErrorMessage ?? "创建歌单失败",
+                systemImage: "exclamationmark.triangle.fill",
+                isError: true
+            )
+            return nil
+        }
+    }
+
+    @discardableResult
+    public func addTrack(_ track: SpotifyTrack, to playlist: SpotifyPlaylist) async -> Bool {
+        let succeeded = await libraryStore.addTracksToPlaylist(
+            playlistID: playlist.id,
+            uris: [track.uri]
+        )
+        if succeeded {
+            showFeedback("已添加到「\(playlist.name)」", systemImage: "checkmark.circle.fill")
+        } else {
+            showFeedback(
+                libraryStore.lastErrorMessage ?? "添加到歌单失败",
+                systemImage: "exclamationmark.triangle.fill",
+                isError: true
+            )
+        }
+        return succeeded
+    }
+
+    @discardableResult
+    public func removeTrack(_ track: SpotifyTrack, from playlist: SpotifyPlaylist) async -> Bool {
+        let succeeded = await libraryStore.removeTracksFromPlaylist(
+            playlistID: playlist.id,
+            uris: [track.uri],
+            snapshotID: playlist.snapshotID
+        )
+        if succeeded {
+            showFeedback("已从「\(playlist.name)」移除", systemImage: "minus.circle.fill")
+        } else {
+            showFeedback(
+                libraryStore.lastErrorMessage ?? "移除曲目失败",
+                systemImage: "exclamationmark.triangle.fill",
+                isError: true
+            )
+        }
+        return succeeded
+    }
+
+    public func showFeedback(
+        _ message: String,
+        systemImage: String = "checkmark.circle.fill",
+        isError: Bool = false,
+        duration: Duration = .seconds(2.4)
+    ) {
+        feedbackDismissTask?.cancel()
+        let feedback = ActionFeedback(
+            message: message,
+            systemImage: systemImage,
+            isError: isError
+        )
+        actionFeedback = feedback
+        feedbackDismissTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await clock.sleep(for: duration)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            if actionFeedback?.id == feedback.id {
+                actionFeedback = nil
+            }
+        }
+    }
+
+    public func dismissFeedback() {
+        feedbackDismissTask?.cancel()
+        feedbackDismissTask = nil
+        actionFeedback = nil
     }
 
     public func clearError() {

@@ -440,13 +440,16 @@ public final class PlayerStore {
         }
     }
 
-    public func addTrackToQueue(uri: String) async {
+    @discardableResult
+    public func addTrackToQueue(uri: String) async -> Bool {
         do {
             try await playerService.addToQueue(uri: uri, deviceID: activeDevice?.id)
             lastErrorMessage = nil
             await refreshQueue()
+            return true
         } catch {
             await handleError(error, triggerDeviceFallbackIfNeeded: true)
+            return false
         }
     }
 

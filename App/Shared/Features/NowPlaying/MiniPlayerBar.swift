@@ -11,6 +11,7 @@ struct MiniPlayerBar: View {
 
     @State private var showDevices = false
     @State private var showQueue = false
+    @State private var showLyrics = false
 
     private var playerStore: PlayerStore { session.playerStore }
 
@@ -163,8 +164,22 @@ struct MiniPlayerBar: View {
             }
             .frame(maxWidth: 460)
 
-            // Right: Queue, Devices, Volume
+            // Right: Lyrics, Queue, Devices, Volume
             HStack(spacing: 12) {
+                Button {
+                    showLyrics.toggle()
+                } label: {
+                    Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                        .foregroundStyle(showLyrics ? .green : .primary)
+                }
+                .buttonStyle(.plain)
+                .help("同步歌词")
+                .disabled(playerStore.currentTrack == nil)
+                .popover(isPresented: $showLyrics) {
+                    LyricsView(session: session, compact: true)
+                        .frame(width: 340, height: 420)
+                }
+
                 Button {
                     showQueue.toggle()
                 } label: {
@@ -173,7 +188,7 @@ struct MiniPlayerBar: View {
                 .buttonStyle(.plain)
                 .help("播放队列")
                 .popover(isPresented: $showQueue) {
-                    QueueSheetView(playerStore: playerStore)
+                    QueueSheetView(session: session)
                         .frame(width: 340, height: 420)
                 }
 

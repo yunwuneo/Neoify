@@ -6,10 +6,39 @@ struct NowPlayingDetailView: View {
 
     @State private var showDevices = false
     @State private var showQueue = false
+    @State private var showLyrics = false
+    @State private var trackForAddToPlaylist: SpotifyTrack?
 
     private var playerStore: PlayerStore { session.playerStore }
 
     var body: some View {
+        Group {
+            if showLyrics && !(playerStore.isNoActiveDevice && playerStore.currentTrack == nil) {
+                lyricsLayout
+            } else {
+                standardLayout
+            }
+        }
+        .sheet(isPresented: $showDevices) {
+            DevicePickerView(playerStore: playerStore)
+                .presentationDetents([.medium])
+                #if os(macOS)
+                .frame(minWidth: 340, minHeight: 280)
+                #endif
+        }
+        .sheet(isPresented: $showQueue) {
+            QueueSheetView(session: session)
+                .presentationDetents([.medium, .large])
+                #if os(macOS)
+                .frame(minWidth: 380, minHeight: 420)
+                #endif
+        }
+        .sheet(item: $trackForAddToPlaylist) { track in
+            AddToPlaylistSheet(session: session, track: track)
+        }
+    }
+
+    private var standardLayout: some View {
         ScrollView {
             VStack(spacing: 22) {
                 if playerStore.isRateLimited {
@@ -45,20 +74,57 @@ struct NowPlayingDetailView: View {
             .frame(maxWidth: 460)
             .frame(maxWidth: .infinity)
         }
-        .sheet(isPresented: $showDevices) {
-            DevicePickerView(playerStore: playerStore)
-                .presentationDetents([.medium])
-                #if os(macOS)
-                .frame(minWidth: 340, minHeight: 280)
-                #endif
+    }
+
+    private var lyricsLayout: some View {
+        VStack(spacing: 14) {
+            if playerStore.isRateLimited {
+                rateLimitBanner
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+            }
+
+            // Compact header while viewing lyrics
+            HStack(spacing: 12) {
+                ArtworkView(url: playerStore.currentTrack?.artworkURL, cornerRadius: 10)
+                    .frame(width: 48, height: 48)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playerStore.currentTrack?.name ?? "未在播放")
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(playerStore.currentTrack?.artistNames ?? "")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                if let track = playerStore.currentTrack {
+                    currentTrackActions(track: track, compact: true)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+
+            Divider()
+
+            LyricsView(session: session)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            VStack(spacing: 14) {
+                ProgressScrubberView(playerStore: playerStore, compact: true)
+                transportControls
+                footerActions
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 20)
+            .frame(maxWidth: 460)
         }
-        .sheet(isPresented: $showQueue) {
-            QueueSheetView(playerStore: playerStore)
-                .presentationDetents([.medium, .large])
-                #if os(macOS)
-                .frame(minWidth: 380, minHeight: 420)
-                #endif
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var rateLimitBanner: some View {
@@ -130,19 +196,45 @@ struct NowPlayingDetailView: View {
                 }
                 Spacer()
 
-                if playerStore.currentTrack != nil {
-                    Button {
-                        ClipboardHelper.triggerSelectionHaptic()
-                        Task { await session.toggleCurrentTrackFavorite() }
-                    } label: {
-                        Image(systemName: (playerStore.isCurrentTrackSaved ?? false) ? "heart.fill" : "heart")
-                            .font(.title2)
-                            .foregroundStyle((playerStore.isCurrentTrackSaved ?? false) ? .green : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help((playerStore.isCurrentTrackSaved ?? false) ? "取消收藏" : "收藏到音乐库")
+                if let track = playerStore.currentTrack {
+                    currentTrackActions(track: track, compact: false)
                 }
             }
+        }
+    }
+
+    private func currentTrackActions(track: SpotifyTrack, compact: Bool) -> some View {
+        HStack(spacing: compact ? 10 : 12) {
+            Button {
+                ClipboardHelper.triggerSelectionHaptic()
+                Task { await session.toggleCurrentTrackFavorite() }
+            } label: {
+                Image(systemName: (playerStore.isCurrentTrackSaved ?? false) ? "heart.fill" : "heart")
+                    .font(compact ? .title3 : .title2)
+                    .foregroundStyle((playerStore.isCurrentTrackSaved ?? false) ? .green : .secondary)
+            }
+            .buttonStyle(.plain)
+            .help((playerStore.isCurrentTrackSaved ?? false) ? "取消收藏" : "收藏到音乐库")
+
+            Menu {
+                Button {
+                    Task { await session.addTrackToQueue(track) }
+                } label: {
+                    Label("添加到待播队列", systemImage: "text.badge.plus")
+                }
+
+                Button {
+                    trackForAddToPlaylist = track
+                } label: {
+                    Label("添加到歌单…", systemImage: "music.note.list")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(compact ? .title3 : .title2)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("更多曲目操作")
         }
     }
 
@@ -223,7 +315,7 @@ struct NowPlayingDetailView: View {
     }
 
     private var footerActions: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button {
                 showDevices = true
             } label: {
@@ -233,13 +325,28 @@ struct NowPlayingDetailView: View {
                         .lineLimit(1)
                 }
                 .font(.caption.weight(.medium))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 8)
             }
             .buttonStyle(.bordered)
             .tint(playerStore.activeDevice != nil ? .green : .secondary)
 
             Spacer()
+
+            Button {
+                ClipboardHelper.triggerSelectionHaptic()
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    showLyrics.toggle()
+                }
+            } label: {
+                Label("歌词", systemImage: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+            }
+            .buttonStyle(.bordered)
+            .tint(showLyrics ? .green : .secondary)
+            .disabled(playerStore.currentTrack == nil)
 
             Button {
                 showQueue = true

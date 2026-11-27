@@ -4,6 +4,7 @@ import SwiftUI
 
 enum MacSidebarDestination: Hashable {
     case nowPlaying
+    case search
     case likedSongs
     case settings
     case playlist(SpotifyPlaylist)
@@ -13,6 +14,7 @@ struct macOSRootView: View {
     let session: AppSessionStore
 
     @State private var selection: MacSidebarDestination? = .nowPlaying
+    @State private var showCreatePlaylist = false
 
     private var libraryStore: LibraryStore { session.libraryStore }
 
@@ -23,6 +25,8 @@ struct macOSRootView: View {
                     Section("控制中心") {
                         Label("现正播放", systemImage: "play.circle.fill")
                             .tag(MacSidebarDestination.nowPlaying)
+                        Label("搜索", systemImage: "magnifyingglass")
+                            .tag(MacSidebarDestination.search)
                         Label("设置", systemImage: "gearshape.fill")
                             .tag(MacSidebarDestination.settings)
                     }
@@ -52,7 +56,14 @@ struct macOSRootView: View {
                 .listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button {
+                            showCreatePlaylist = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .help("新建歌单")
+
                         Button {
                             Task {
                                 async let playlistsTask: Void = libraryStore.loadPlaylists(reset: true)
@@ -70,6 +81,10 @@ struct macOSRootView: View {
                 case .nowPlaying, .none:
                     NowPlayingDetailView(session: session)
                         .navigationTitle("现正播放")
+                case .search:
+                    SearchView(session: session) { playlist in
+                        selection = .playlist(playlist)
+                    }
                 case .likedSongs:
                     LikedSongsDetailView(session: session)
                 case .settings:
@@ -81,6 +96,12 @@ struct macOSRootView: View {
 
             MiniPlayerBar(session: session) {
                 selection = .nowPlaying
+            }
+        }
+        .actionFeedbackOverlay(session: session)
+        .sheet(isPresented: $showCreatePlaylist) {
+            CreatePlaylistSheet(session: session) { created in
+                selection = .playlist(created)
             }
         }
         .frame(minWidth: 820, minHeight: 540)

@@ -24,7 +24,21 @@ struct iOSRootView: View {
                 }
             }
 
-            Tab("设置", systemImage: "gearshape.fill", value: 1) {
+            Tab("搜索", systemImage: "magnifyingglass", value: 1, role: .search) {
+                NavigationStack {
+                    SearchView(session: session)
+                        .navigationDestination(for: PlaylistCollectionDestination.self) { destination in
+                            switch destination {
+                            case .likedSongs:
+                                LikedSongsDetailView(session: session)
+                            case .playlist(let playlist):
+                                PlaylistDetailView(session: session, playlist: playlist)
+                            }
+                        }
+                }
+            }
+
+            Tab("设置", systemImage: "gearshape.fill", value: 2) {
                 NavigationStack {
                     SettingsView(session: session)
                 }
@@ -36,6 +50,7 @@ struct iOSRootView: View {
                 showNowPlayingSheet = true
             }
         }
+        .actionFeedbackOverlay(session: session)
         .sheet(isPresented: $showNowPlayingSheet) {
             NavigationStack {
                 NowPlayingDetailView(session: session)
@@ -47,6 +62,7 @@ struct iOSRootView: View {
                         }
                     }
             }
+            .actionFeedbackOverlay(session: session)
         }
     }
 }

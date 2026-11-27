@@ -4,11 +4,13 @@
 
 > **工作原理**：Neoify 本身不解码或输出音频流，音频播放继续由原版 Spotify 客户端（或同一账号下任意在线的 Spotify Connect 设备）负责；Neoify 通过个人开发者 **Spotify Web API (Connect)** 提供轻量、原生的歌单浏览、收藏管理与全套远程播放控制体验。
 
-## 特性概览（MVP）
+## 特性概览
 
 - **全平台统一控制底座**：纯 Swift 6 + Spotify Web API (2026 标准端点)，一套核心引擎驱动 iOS App、macOS 主窗口与 macOS `MenuBarExtra` 菜单栏面板。
 - **现正播放全套控制**：播放/暂停、切歌、平滑本地插值进度条与拖拽 Seek、随机/循环模式、远程音量、Connect 多设备无缝切换及播放队列预览。
-- **歌单与收藏管理**：歌单浏览与上下文点播（`/v1/playlists/{id}/items`）、曲目红心收藏同步（`/v1/me/library`）。
+- **全局搜索**：支持按曲目、专辑、艺人、歌单分类搜索（遵循 2026 Development Mode 单页 `limit <= 10` 限制），支持直接点播、加入队列、收藏与加入歌单。
+- **第三方同步歌词（LRCLIB）**：自动从 LRCLIB 获取 LRC 时间轴歌词与纯文本歌词，复用本地单调时钟进度插值实现自动滚动高亮与点击歌词行 Seek（零额外 Spotify 配额消耗）。
+- **歌单、队列与收藏管理**：支持新建歌单（`POST /v1/me/playlists`）、向歌单添加/移除曲目（`POST / DELETE /v1/playlists/{id}/items`）、添加到待播队列（`POST /v1/me/player/queue`）与操作反馈、以及曲目红心收藏同步（`/v1/me/library`）。
 - **安全与灵活配置（BYOK）**：采用 OAuth 2.0 + PKCE (`S256`) 无密钥安全授权；既支持在 App 内填写个人 `Client ID`（存入 Keychain），也支持本地 `Config/Secrets.xcconfig` 编译期默认注入。
 
 ## 前置准备

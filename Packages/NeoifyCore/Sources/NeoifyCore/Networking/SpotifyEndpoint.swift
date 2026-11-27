@@ -93,6 +93,62 @@ public extension SpotifyEndpoint {
         )
     }
 
+    /// 2026 standard endpoint: `POST /v1/playlists/{id}/items`.
+    static func addPlaylistItems(
+        playlistID: String,
+        uris: [String],
+        position: Int? = nil
+    ) throws -> SpotifyEndpoint {
+        struct Body: Encodable {
+            let uris: [String]
+            let position: Int?
+        }
+        let escapedID = playlistID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? playlistID
+        let data = try JSONEncoder().encode(Body(uris: uris, position: position))
+        return SpotifyEndpoint(path: "/v1/playlists/\(escapedID)/items", method: .post, body: data)
+    }
+
+    /// 2026 standard endpoint: `DELETE /v1/playlists/{id}/items`.
+    static func removePlaylistItems(
+        playlistID: String,
+        uris: [String],
+        snapshotID: String? = nil
+    ) throws -> SpotifyEndpoint {
+        struct ItemURI: Encodable {
+            let uri: String
+        }
+        struct Body: Encodable {
+            let items: [ItemURI]
+            let snapshot_id: String?
+        }
+        let escapedID = playlistID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? playlistID
+        let data = try JSONEncoder().encode(
+            Body(items: uris.map(ItemURI.init(uri:)), snapshot_id: snapshotID)
+        )
+        return SpotifyEndpoint(path: "/v1/playlists/\(escapedID)/items", method: .delete, body: data)
+    }
+
+    /// 2026 Development Mode safe search: clamps `limit` to `1...10`.
+    static func search(
+        query: String,
+        types: [SpotifySearchType] = SpotifySearchType.allCases,
+        limit: Int = 10,
+        offset: Int = 0
+    ) -> SpotifyEndpoint {
+        let resolvedTypes = types.isEmpty ? SpotifySearchType.allCases : types
+        let typeParam = resolvedTypes.map(\.rawValue).joined(separator: ",")
+        return SpotifyEndpoint(
+            path: "/v1/search",
+            method: .get,
+            queryItems: [
+                URLQueryItem(name: "q", value: query),
+                URLQueryItem(name: "type", value: typeParam),
+                URLQueryItem(name: "limit", value: String(max(1, min(limit, 10)))),
+                URLQueryItem(name: "offset", value: String(max(0, offset)))
+            ]
+        )
+    }
+
     /// Paginated listing of the current user's Liked Songs (`GET /v1/me/tracks`).
     /// Note: Saving, removing, and checking saved status use `/v1/me/library` and `/v1/me/library/contains`.
     static func savedTracks(limit: Int = 50, offset: Int = 0) -> SpotifyEndpoint {

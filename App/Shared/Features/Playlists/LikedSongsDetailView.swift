@@ -4,6 +4,8 @@ import SwiftUI
 struct LikedSongsDetailView: View {
     let session: AppSessionStore
 
+    @State private var trackForAddToPlaylist: SpotifyTrack?
+
     private var libraryStore: LibraryStore { session.libraryStore }
     private var playerStore: PlayerStore { session.playerStore }
 
@@ -76,6 +78,9 @@ struct LikedSongsDetailView: View {
             if entries.isEmpty {
                 await libraryStore.loadSavedTracks(reset: true)
             }
+        }
+        .sheet(item: $trackForAddToPlaylist) { track in
+            AddToPlaylistSheet(session: session, track: track)
         }
     }
 
@@ -165,6 +170,16 @@ struct LikedSongsDetailView: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
+
+            Menu {
+                likedTrackActionButtons(for: track)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+            }
+            .buttonStyle(.plain)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -177,25 +192,36 @@ struct LikedSongsDetailView: View {
             }
         }
         .contextMenu {
-            Button {
-                Task {
-                    await playerStore.playTracks(uris: allLoadedURIs, offsetURI: track.uri)
-                }
-            } label: {
-                Label("立即播放", systemImage: "play.fill")
-            }
+            likedTrackActionButtons(for: track)
+        }
+    }
 
-            Button {
-                Task { await playerStore.addTrackToQueue(uri: track.uri) }
-            } label: {
-                Label("添加到待播队列", systemImage: "text.badge.plus")
+    @ViewBuilder
+    private func likedTrackActionButtons(for track: SpotifyTrack) -> some View {
+        Button {
+            Task {
+                await playerStore.playTracks(uris: allLoadedURIs, offsetURI: track.uri)
             }
+        } label: {
+            Label("立即播放", systemImage: "play.fill")
+        }
 
-            Button {
-                Task { await session.toggleTrackFavorite(uri: track.uri) }
-            } label: {
-                Label("取消点赞", systemImage: "heart.slash")
-            }
+        Button {
+            Task { await session.addTrackToQueue(track) }
+        } label: {
+            Label("添加到待播队列", systemImage: "text.badge.plus")
+        }
+
+        Button {
+            trackForAddToPlaylist = track
+        } label: {
+            Label("添加到歌单…", systemImage: "music.note.list")
+        }
+
+        Button {
+            Task { await session.toggleTrackFavorite(uri: track.uri) }
+        } label: {
+            Label("取消点赞", systemImage: "heart.slash")
         }
     }
 }

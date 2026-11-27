@@ -4,6 +4,8 @@ public protocol PlaylistServicing: Sendable {
     func fetchCurrentUserPlaylists(limit: Int, offset: Int) async throws -> SpotifyPaging<SpotifyPlaylist>
     func fetchPlaylistItems(playlistID: String, limit: Int, offset: Int) async throws -> SpotifyPaging<SpotifyPlaylistItem>
     func createPlaylist(name: String, description: String?, isPublic: Bool) async throws -> SpotifyPlaylist
+    func addItems(playlistID: String, uris: [String], position: Int?) async throws -> String?
+    func removeItems(playlistID: String, uris: [String], snapshotID: String?) async throws -> String?
 }
 
 public final class PlaylistService: PlaylistServicing, Sendable {
@@ -45,5 +47,33 @@ public final class PlaylistService: PlaylistServicing, Sendable {
             isPublic: isPublic
         )
         return try await apiClient.request(endpoint, as: SpotifyPlaylist.self)
+    }
+
+    public func addItems(
+        playlistID: String,
+        uris: [String],
+        position: Int? = nil
+    ) async throws -> String? {
+        let endpoint = try SpotifyEndpoint.addPlaylistItems(
+            playlistID: playlistID,
+            uris: uris,
+            position: position
+        )
+        let response = try await apiClient.requestOptional(endpoint, as: PlaylistSnapshotResponse.self)
+        return response?.snapshotID
+    }
+
+    public func removeItems(
+        playlistID: String,
+        uris: [String],
+        snapshotID: String? = nil
+    ) async throws -> String? {
+        let endpoint = try SpotifyEndpoint.removePlaylistItems(
+            playlistID: playlistID,
+            uris: uris,
+            snapshotID: snapshotID
+        )
+        let response = try await apiClient.requestOptional(endpoint, as: PlaylistSnapshotResponse.self)
+        return response?.snapshotID
     }
 }

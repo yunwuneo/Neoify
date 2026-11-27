@@ -2,7 +2,12 @@ import NeoifyCore
 import SwiftUI
 
 struct QueueSheetView: View {
-    let playerStore: PlayerStore
+    let session: AppSessionStore
+
+    @State private var trackForAddToPlaylist: SpotifyTrack?
+
+    private var playerStore: PlayerStore { session.playerStore }
+    private var libraryStore: LibraryStore { session.libraryStore }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -56,10 +61,15 @@ struct QueueSheetView: View {
         .task {
             await playerStore.refreshQueue()
         }
+        .sheet(item: $trackForAddToPlaylist) { track in
+            AddToPlaylistSheet(session: session, track: track)
+        }
     }
 
     private func trackRow(_ track: SpotifyTrack, isCurrent: Bool) -> some View {
-        HStack(spacing: 12) {
+        let isSaved = libraryStore.isSaved(uri: track.uri)
+
+        return HStack(spacing: 12) {
             ArtworkView(url: track.artworkURL, cornerRadius: 6)
                 .frame(width: 40, height: 40)
 
@@ -79,6 +89,25 @@ struct QueueSheetView: View {
             Text(PlaybackTimeFormatter.format(milliseconds: track.effectiveDurationMs))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+        }
+        .contextMenu {
+            Button {
+                Task { await session.addTrackToQueue(track) }
+            } label: {
+                Label("再次添加到队列", systemImage: "text.badge.plus")
+            }
+
+            Button {
+                trackForAddToPlaylist = track
+            } label: {
+                Label("添加到歌单…", systemImage: "music.note.list")
+            }
+
+            Button {
+                Task { await session.toggleTrackFavorite(uri: track.uri) }
+            } label: {
+                Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
+            }
         }
     }
 }

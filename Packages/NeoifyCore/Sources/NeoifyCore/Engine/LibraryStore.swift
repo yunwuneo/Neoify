@@ -4,6 +4,11 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryStore {
+    public enum PlaylistItemsLoadError: Equatable, Sendable {
+        case restrictedBySpotifyPolicy(String?)
+        case failed(String)
+    }
+
     public private(set) var playlists: [SpotifyPlaylist] = []
     public private(set) var isLoadingPlaylists = false
     public private(set) var hasMorePlaylists = false
@@ -15,6 +20,7 @@ public final class LibraryStore {
 
     public private(set) var playlistItemsByID: [String: [SpotifyPlaylistItem]] = [:]
     public private(set) var playlistHasMoreByID: [String: Bool] = [:]
+    public private(set) var playlistLoadErrorByID: [String: PlaylistItemsLoadError] = [:]
     public private(set) var loadingPlaylistIDs: Set<String> = []
 
     public private(set) var savedStatusByURI: [String: Bool] = [:]
@@ -70,6 +76,7 @@ public final class LibraryStore {
         let offset = reset ? 0 : currentItems.count
 
         loadingPlaylistIDs.insert(playlistID)
+        playlistLoadErrorByID[playlistID] = nil
         defer { loadingPlaylistIDs.remove(playlistID) }
 
         do {
@@ -86,11 +93,20 @@ public final class LibraryStore {
                 playlistItemsByID[playlistID] = merged
             }
             playlistHasMoreByID[playlistID] = page.hasMore
+            playlistLoadErrorByID[playlistID] = nil
             lastErrorMessage = nil
 
             let uris = page.items.compactMap { $0.item?.uri }
             await refreshSavedStatus(for: uris)
+        } catch let error as SpotifyError {
+            if case .forbidden(let message) = error {
+                playlistLoadErrorByID[playlistID] = .restrictedBySpotifyPolicy(message)
+            } else {
+                playlistLoadErrorByID[playlistID] = .failed(error.localizedDescription)
+            }
+            lastErrorMessage = error.localizedDescription
         } catch {
+            playlistLoadErrorByID[playlistID] = .failed(error.localizedDescription)
             lastErrorMessage = error.localizedDescription
         }
     }
@@ -188,6 +204,109 @@ public final class LibraryStore {
         }
     }
 
+    @discardableResult
+    public func createPlaylist(
+        name: String,
+        description: String? = nil,
+        isPublic: Bool = false
+    ) async -> SpotifyPlaylist? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        do {
+            let created = try await playlistService.createPlaylist(
+                name: trimmed,
+                description: description?.trimmingCharacters(in: .whitespacesAndNewlines),
+                isPublic: isPublic
+            )
+            playlists.insert(created, at: 0)
+            lastErrorMessage = nil
+            return created
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    public func editablePlaylists(for userID: String?) -> [SpotifyPlaylist] {
+        playlists.filter { $0.canEdit(userID: userID) }
+    }
+
+    public func clearError() {
+        lastErrorMessage = nil
+    }
+
+    @discardableResult
+    public func addTracksToPlaylist(playlistID: String, uris: [String]) async -> Bool {
+        let validURIs = uris.filter { !$0.isEmpty }
+        guard !validURIs.isEmpty else { return false }
+        do {
+            let snapshotID = try await playlistService.addItems(playlistID: playlistID, uris: validURIs, position: nil)
+            lastErrorMessage = nil
+            if let idx = playlists.firstIndex(where: { $0.id == playlistID }) {
+                playlists[idx] = playlists[idx].updating(itemCountDelta: validURIs.count, snapshotID: snapshotID)
+            }
+            if playlistItemsByID[playlistID] != nil {
+                await loadPlaylistItems(playlistID: playlistID, reset: true)
+            }
+            return true
+        } catch {
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func removeTracksFromPlaylist(
+        playlistID: String,
+        uris: [String],
+        snapshotID: String? = nil
+    ) async -> Bool {
+        let validURIs = uris.filter { !$0.isEmpty }
+        guard !validURIs.isEmpty else { return false }
+
+        let previousItems = playlistItemsByID[playlistID]
+        let previousPlaylistIndex = playlists.firstIndex(where: { $0.id == playlistID })
+        let previousPlaylist = previousPlaylistIndex.map { playlists[$0] }
+        var removedCount = validURIs.count
+
+        if var current = previousItems {
+            let beforeCount = current.count
+            let uriSet = Set(validURIs)
+            current.removeAll { item in
+                guard let uri = item.item?.uri else { return false }
+                return uriSet.contains(uri)
+            }
+            removedCount = max(1, beforeCount - current.count)
+            playlistItemsByID[playlistID] = current
+        }
+
+        if let idx = previousPlaylistIndex {
+            playlists[idx] = playlists[idx].updating(itemCountDelta: -removedCount)
+        }
+
+        do {
+            let newSnapshotID = try await playlistService.removeItems(
+                playlistID: playlistID,
+                uris: validURIs,
+                snapshotID: snapshotID
+            )
+            if let idx = playlists.firstIndex(where: { $0.id == playlistID }), let newSnapshotID {
+                playlists[idx] = playlists[idx].updating(itemCountDelta: 0, snapshotID: newSnapshotID)
+            }
+            lastErrorMessage = nil
+            return true
+        } catch {
+            if let previousItems {
+                playlistItemsByID[playlistID] = previousItems
+            }
+            if let idx = previousPlaylistIndex, let previousPlaylist {
+                playlists[idx] = previousPlaylist
+            }
+            lastErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
     public func clearState() {
         playlists = []
         hasMorePlaylists = false
@@ -196,6 +315,7 @@ public final class LibraryStore {
         hasMoreSavedTracks = false
         playlistItemsByID = [:]
         playlistHasMoreByID = [:]
+        playlistLoadErrorByID = [:]
         loadingPlaylistIDs = []
         savedStatusByURI = [:]
         lastErrorMessage = nil

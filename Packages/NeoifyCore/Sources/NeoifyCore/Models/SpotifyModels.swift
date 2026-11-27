@@ -61,15 +61,26 @@ public struct SpotifyArtist: Codable, Sendable, Equatable, Hashable, Identifiabl
     public let id: String?
     public let name: String
     public let uri: String?
+    public let images: [SpotifyImage]?
 
     public var stableID: String {
         id ?? uri ?? name
     }
 
-    public init(id: String? = nil, name: String, uri: String? = nil) {
+    public var artworkURL: URL? {
+        images?.first?.imageURL
+    }
+
+    public init(
+        id: String? = nil,
+        name: String,
+        uri: String? = nil,
+        images: [SpotifyImage]? = nil
+    ) {
         self.id = id
         self.name = name
         self.uri = uri
+        self.images = images
     }
 }
 
@@ -80,6 +91,10 @@ public struct SpotifyAlbum: Codable, Sendable, Equatable, Hashable, Identifiable
     public let images: [SpotifyImage]?
     public let releaseDate: String?
     public let artists: [SpotifyArtist]?
+
+    public var stableID: String {
+        id ?? uri ?? name
+    }
 
     public var artworkURL: URL? {
         images?.first?.imageURL
@@ -266,8 +281,37 @@ public struct SpotifyPlaylist: Codable, Sendable, Equatable, Hashable, Identifia
         images?.first?.imageURL
     }
 
+    public var knownItemCount: Int? {
+        itemsRef?.total
+    }
+
     public var itemCount: Int {
         itemsRef?.total ?? 0
+    }
+
+    public func canEdit(userID: String?) -> Bool {
+        if collaborative == true {
+            return true
+        }
+        guard let userID, !userID.isEmpty else { return false }
+        return owner?.id == userID
+    }
+
+    public func updating(itemCountDelta: Int, snapshotID newSnapshotID: String? = nil) -> SpotifyPlaylist {
+        let updatedTotal = max(0, itemCount + itemCountDelta)
+        let updatedRef = SpotifyPlaylistItemsReference(href: itemsRef?.href, total: updatedTotal)
+        return SpotifyPlaylist(
+            id: id,
+            uri: uri,
+            name: name,
+            description: description,
+            images: images,
+            owner: owner,
+            isPublic: isPublic,
+            collaborative: collaborative,
+            snapshotID: newSnapshotID ?? snapshotID,
+            itemsRef: updatedRef
+        )
     }
 
     public init(
@@ -370,10 +414,13 @@ public struct SpotifyPlaylistItem: Codable, Sendable, Equatable, Hashable, Ident
         addedAt = try container.decodeIfPresent(String.self, forKey: .addedAt)
         isLocal = try container.decodeIfPresent(Bool.self, forKey: .isLocal)
         // 2026 `/v1/playlists/{id}/items` returns `item`; fall back to `track` for compatibility.
-        if let decodedItem = try container.decodeIfPresent(SpotifyTrack.self, forKey: .item) {
+        // Tolerate unavailable/removed/unsupported items whose payload is null or incomplete.
+        if let decodedItem = try? container.decodeIfPresent(SpotifyTrack.self, forKey: .item) {
             item = decodedItem
+        } else if let decodedTrack = try? container.decodeIfPresent(SpotifyTrack.self, forKey: .track) {
+            item = decodedTrack
         } else {
-            item = try container.decodeIfPresent(SpotifyTrack.self, forKey: .track)
+            item = nil
         }
     }
 
@@ -455,6 +502,28 @@ public struct SpotifyPaging<Item: Codable & Sendable & Equatable>: Codable, Send
         self.offset = offset
         self.previous = previous
         self.total = total
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case href
+        case items
+        case limit
+        case next
+        case offset
+        case previous
+        case total
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        href = try container.decodeIfPresent(String.self, forKey: .href)
+        let rawItems = try container.decodeIfPresent([Item?].self, forKey: .items) ?? []
+        items = rawItems.compactMap { $0 }
+        limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+        next = try container.decodeIfPresent(String.self, forKey: .next)
+        offset = try container.decodeIfPresent(Int.self, forKey: .offset)
+        previous = try container.decodeIfPresent(String.self, forKey: .previous)
+        total = try container.decodeIfPresent(Int.self, forKey: .total)
     }
 }
 
@@ -603,5 +672,78 @@ public struct PlaybackQueue: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case currentlyPlaying = "currently_playing"
         case queue
+    }
+}
+
+public enum SpotifySearchType: String, Codable, Sendable, Equatable, CaseIterable {
+    case track
+    case album
+    case artist
+    case playlist
+}
+
+public struct PlaylistSnapshotResponse: Codable, Sendable, Equatable {
+    public let snapshotID: String?
+
+    public init(snapshotID: String? = nil) {
+        self.snapshotID = snapshotID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case snapshotID = "snapshot_id"
+    }
+}
+
+public struct SpotifySearchResponse: Codable, Sendable, Equatable {
+    public let tracks: [SpotifyTrack]
+    public let albums: [SpotifyAlbum]
+    public let artists: [SpotifyArtist]
+    public let playlists: [SpotifyPlaylist]
+
+    public var isEmpty: Bool {
+        tracks.isEmpty && albums.isEmpty && artists.isEmpty && playlists.isEmpty
+    }
+
+    public init(
+        tracks: [SpotifyTrack] = [],
+        albums: [SpotifyAlbum] = [],
+        artists: [SpotifyArtist] = [],
+        playlists: [SpotifyPlaylist] = []
+    ) {
+        self.tracks = tracks
+        self.albums = albums
+        self.artists = artists
+        self.playlists = playlists
+    }
+
+    private struct CompactPaging<Item: Codable & Sendable>: Codable, Sendable {
+        let items: [Item?]
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case tracks
+        case albums
+        case artists
+        case playlists
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        tracks = try container.decodeIfPresent(CompactPaging<SpotifyTrack>.self, forKey: .tracks)?
+            .items.compactMap { $0 } ?? []
+        albums = try container.decodeIfPresent(CompactPaging<SpotifyAlbum>.self, forKey: .albums)?
+            .items.compactMap { $0 } ?? []
+        artists = try container.decodeIfPresent(CompactPaging<SpotifyArtist>.self, forKey: .artists)?
+            .items.compactMap { $0 } ?? []
+        playlists = try container.decodeIfPresent(CompactPaging<SpotifyPlaylist>.self, forKey: .playlists)?
+            .items.compactMap { $0 } ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(CompactPaging(items: tracks.map(Optional.some)), forKey: .tracks)
+        try container.encode(CompactPaging(items: albums.map(Optional.some)), forKey: .albums)
+        try container.encode(CompactPaging(items: artists.map(Optional.some)), forKey: .artists)
+        try container.encode(CompactPaging(items: playlists.map(Optional.some)), forKey: .playlists)
     }
 }
