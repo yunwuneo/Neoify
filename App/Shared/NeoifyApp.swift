@@ -1,5 +1,6 @@
 import NeoifyCore
 import SwiftUI
+import WidgetKit
 
 @main
 struct NeoifyApp: App {
@@ -7,10 +8,15 @@ struct NeoifyApp: App {
 
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var session = AppSessionStore()
+    @State private var session = AppSessionStore(
+        onWidgetSnapshotChanged: {
+            WidgetCenter.shared.reloadTimelines(ofKind: NeoifySharedIdentifiers.widgetKind)
+        }
+    )
     @State private var authPresenter = WebAuthSessionPresenter()
     @State private var isMainWindowActive = true
     @State private var isMenuBarPopoverVisible = false
+    @State private var focusNowPlayingTrigger = 0
 
     var body: some Scene {
         WindowGroup(id: Self.mainWindowID) {
@@ -21,13 +27,19 @@ struct NeoifyApp: App {
                 }
                 .onOpenURL { url in
                     Task {
-                        await session.handleAuthorizationCallback(url)
+                        let deepLink = await session.handleIncomingURL(url)
+                        if deepLink == .openNowPlaying {
+                            focusNowPlayingTrigger += 1
+                        }
                         syncPollingVisibility()
                     }
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     isMainWindowActive = (newPhase == .active)
                     syncPollingVisibility()
+                    if newPhase == .background, session.currentUser != nil {
+                        session.playerStore.publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
+                    }
                 }
         }
         #if os(macOS)
@@ -92,9 +104,9 @@ struct NeoifyApp: App {
             OnboardingView(session: session, authPresenter: authPresenter)
         case .authenticated:
             #if os(iOS)
-            iOSRootView(session: session)
+            iOSRootView(session: session, focusNowPlayingTrigger: $focusNowPlayingTrigger)
             #elseif os(macOS)
-            macOSRootView(session: session)
+            macOSRootView(session: session, focusNowPlayingTrigger: $focusNowPlayingTrigger)
             #endif
         }
     }

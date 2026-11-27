@@ -8,6 +8,7 @@ struct MiniPlayerBar: View {
     #if os(iOS)
     @Environment(\.tabViewBottomAccessoryPlacement) private var accessoryPlacement
     #endif
+    @Environment(\.neoifyNavigate) private var navigate
 
     @State private var showDevices = false
     @State private var showQueue = false
@@ -188,8 +189,11 @@ struct MiniPlayerBar: View {
                 .buttonStyle(.plain)
                 .help("播放队列")
                 .popover(isPresented: $showQueue) {
-                    QueueSheetView(session: session)
-                        .frame(width: 340, height: 420)
+                    QueueSheetView(session: session) { destination in
+                        showQueue = false
+                        navigate?(destination)
+                    }
+                    .frame(width: 340, height: 420)
                 }
 
                 Button {

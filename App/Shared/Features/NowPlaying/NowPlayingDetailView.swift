@@ -4,6 +4,7 @@ import SwiftUI
 struct NowPlayingDetailView: View {
     let session: AppSessionStore
 
+    @Environment(\.neoifyNavigate) private var navigate
     @State private var showDevices = false
     @State private var showQueue = false
     @State private var showLyrics = false
@@ -27,7 +28,10 @@ struct NowPlayingDetailView: View {
                 #endif
         }
         .sheet(isPresented: $showQueue) {
-            QueueSheetView(session: session)
+            QueueSheetView(session: session) { destination in
+                showQueue = false
+                navigate?(destination)
+            }
                 .presentationDetents([.medium, .large])
                 #if os(macOS)
                 .frame(minWidth: 380, minHeight: 420)
@@ -183,16 +187,10 @@ struct NowPlayingDetailView: View {
                     Text(playerStore.currentTrack?.name ?? "未在播放")
                         .font(.title3.weight(.bold))
                         .lineLimit(1)
-                    Text(playerStore.currentTrack?.artistNames ?? "打开 Spotify 或选择歌单开始播放")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    if let album = playerStore.currentTrack?.albumTitle, !album.isEmpty {
-                        Text(album)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
+
+                    artistMetadataLink
+
+                    albumMetadataLink
                 }
                 Spacer()
 
@@ -200,6 +198,81 @@ struct NowPlayingDetailView: View {
                     currentTrackActions(track: track, compact: false)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var artistMetadataLink: some View {
+        let artists = (playerStore.currentTrack?.artists ?? []).filter { $0.navigableID != nil }
+        if let navigate, artists.count == 1, let artist = artists.first {
+            Button {
+                navigate(.artist(artist))
+            } label: {
+                HStack(spacing: 4) {
+                    Text(playerStore.currentTrack?.artistNames ?? artist.name)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("查看艺人详情")
+        } else if let navigate, artists.count > 1 {
+            Menu {
+                ForEach(artists, id: \.stableID) { artist in
+                    Button {
+                        navigate(.artist(artist))
+                    } label: {
+                        Label(artist.name, systemImage: "person.wave.2")
+                    }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(playerStore.currentTrack?.artistNames ?? "")
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("选择艺人查看详情")
+        } else {
+            Text(playerStore.currentTrack?.artistNames ?? "打开 Spotify 或选择歌单开始播放")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var albumMetadataLink: some View {
+        if let album = playerStore.currentTrack?.album,
+           album.navigableID != nil,
+           !album.name.isEmpty,
+           let navigate {
+            Button {
+                navigate(.album(album))
+            } label: {
+                HStack(spacing: 4) {
+                    Text(album.name)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                }
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+            .help("查看专辑详情")
+        } else if let album = playerStore.currentTrack?.albumTitle, !album.isEmpty {
+            Text(album)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
         }
     }
 
@@ -228,6 +301,8 @@ struct NowPlayingDetailView: View {
                 } label: {
                     Label("添加到歌单…", systemImage: "music.note.list")
                 }
+
+                TrackCatalogMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(compact ? .title3 : .title2)

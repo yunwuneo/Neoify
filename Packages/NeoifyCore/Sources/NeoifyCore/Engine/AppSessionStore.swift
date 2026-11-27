@@ -43,6 +43,7 @@ public final class AppSessionStore {
     public let libraryStore: LibraryStore
     public let searchStore: SearchStore
     public let lyricsStore: LyricsStore
+    public let catalogStore: CatalogStore
 
     private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
@@ -51,7 +52,9 @@ public final class AppSessionStore {
     public convenience init(
         keychain: any KeychainStoring = SystemKeychainStore(),
         httpClient: any HTTPClientProtocol = URLSessionHTTPClient(),
-        clock: any NeoifyClock = SystemNeoifyClock()
+        clock: any NeoifyClock = SystemNeoifyClock(),
+        widgetSnapshotStore: (any WidgetSnapshotStoring)? = SharedWidgetSnapshotStore(),
+        onWidgetSnapshotChanged: (@Sendable () -> Void)? = nil
     ) {
         let clientIDConfig = ClientIDConfiguration(keychain: keychain)
         let authManager = AuthManager(
@@ -65,6 +68,7 @@ public final class AppSessionStore {
         let playlistService = PlaylistService(apiClient: apiClient)
         let libraryService = LibraryService(apiClient: apiClient)
         let searchService = SearchService(apiClient: apiClient)
+        let catalogService = CatalogService(apiClient: apiClient)
         let lyricsService = LRCLIBLyricsService(httpClient: httpClient)
 
         self.init(
@@ -74,7 +78,10 @@ public final class AppSessionStore {
             playerStore: PlayerStore(
                 playerService: playerService,
                 libraryService: libraryService,
-                clock: clock
+                clock: clock,
+                widgetSnapshotStore: widgetSnapshotStore,
+                httpClient: httpClient,
+                onWidgetSnapshotChanged: onWidgetSnapshotChanged
             ),
             libraryStore: LibraryStore(
                 playlistService: playlistService,
@@ -82,6 +89,7 @@ public final class AppSessionStore {
             ),
             searchStore: SearchStore(searchService: searchService, clock: clock),
             lyricsStore: LyricsStore(lyricsService: lyricsService),
+            catalogStore: CatalogStore(catalogService: catalogService, searchService: searchService),
             clock: clock
         )
     }
@@ -94,6 +102,7 @@ public final class AppSessionStore {
         libraryStore: LibraryStore,
         searchStore: SearchStore? = nil,
         lyricsStore: LyricsStore? = nil,
+        catalogStore: CatalogStore? = nil,
         clock: any NeoifyClock = SystemNeoifyClock()
     ) {
         self.authManager = authManager
@@ -101,8 +110,13 @@ public final class AppSessionStore {
         self.userService = userService
         self.playerStore = playerStore
         self.libraryStore = libraryStore
-        self.searchStore = searchStore ?? SearchStore(searchService: SearchService(apiClient: apiClient), clock: clock)
+        let fallbackSearchService = SearchService(apiClient: apiClient)
+        self.searchStore = searchStore ?? SearchStore(searchService: fallbackSearchService, clock: clock)
         self.lyricsStore = lyricsStore ?? LyricsStore(lyricsService: LRCLIBLyricsService(httpClient: URLSessionHTTPClient()))
+        self.catalogStore = catalogStore ?? CatalogStore(
+            catalogService: CatalogService(apiClient: apiClient),
+            searchService: fallbackSearchService
+        )
         self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,
@@ -123,6 +137,8 @@ public final class AppSessionStore {
         phase = .loading
         errorMessage = nil
 
+        await authManager.migrateCredentialsToSharedGroupIfNeeded()
+
         do {
             clientIDStatus = try await authManager.resolvedClientID()
         } catch {
@@ -133,6 +149,7 @@ public final class AppSessionStore {
 
         guard clientIDStatus.isConfigured else {
             phase = .needsClientID
+            playerStore.publishWidgetSnapshot(isAuthenticated: false, forceReload: true)
             return
         }
 
@@ -140,6 +157,7 @@ public final class AppSessionStore {
             let storedTokens = try await authManager.loadStoredTokens()
             guard storedTokens != nil else {
                 phase = .unauthenticated
+                playerStore.publishWidgetSnapshot(isAuthenticated: false, forceReload: true)
                 return
             }
 
@@ -176,6 +194,7 @@ public final class AppSessionStore {
                 libraryStore.clearState()
                 searchStore.clearState()
                 lyricsStore.clearState()
+                catalogStore.clearState()
                 dismissFeedback()
                 phase = clientIDStatus.isConfigured ? .unauthenticated : .needsClientID
             }
@@ -194,6 +213,7 @@ public final class AppSessionStore {
                 libraryStore.clearState()
                 searchStore.clearState()
                 lyricsStore.clearState()
+                catalogStore.clearState()
                 dismissFeedback()
                 phase = clientIDStatus.isConfigured ? .unauthenticated : .needsClientID
             }
@@ -249,8 +269,56 @@ public final class AppSessionStore {
         libraryStore.clearState()
         searchStore.clearState()
         lyricsStore.clearState()
+        catalogStore.clearState()
         dismissFeedback()
         phase = clientIDStatus.isConfigured ? .unauthenticated : .needsClientID
+    }
+
+    @discardableResult
+    public func handleIncomingURL(_ url: URL) async -> NeoifyDeepLink? {
+        if url.scheme?.lowercased() == "neoify", url.host?.lowercased() == "callback" {
+            await handleAuthorizationCallback(url)
+            return nil
+        }
+
+        guard let deepLink = NeoifyDeepLink.parse(url) else {
+            return nil
+        }
+
+        guard case .authenticated = phase else {
+            return deepLink
+        }
+
+        switch deepLink {
+        case .openApp, .openNowPlaying:
+            await playerStore.refreshPlaybackState(includeQueue: false)
+        case .togglePlayPause:
+            await playerStore.togglePlayPause()
+        case .skipToNext:
+            await playerStore.skipToNext()
+        case .skipToPrevious:
+            await playerStore.skipToPrevious()
+        case .toggleFavorite:
+            await toggleCurrentTrackFavorite()
+        case .refreshPlayback:
+            await playerStore.refreshPlaybackState(includeQueue: true)
+        }
+        return deepLink
+    }
+
+    public func toggleLibraryItemFavorite(uri: String, displayName: String) async {
+        if let updated = await libraryStore.toggleSaved(uri: uri) {
+            showFeedback(
+                updated ? "已收藏「\(displayName)」" : "已取消收藏「\(displayName)」",
+                systemImage: updated ? "heart.fill" : "heart.slash"
+            )
+        } else {
+            showFeedback(
+                libraryStore.lastErrorMessage ?? "更新收藏状态失败",
+                systemImage: "exclamationmark.triangle.fill",
+                isError: true
+            )
+        }
     }
 
     public func setAppVisibility(_ visible: Bool) {

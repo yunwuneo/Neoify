@@ -1,11 +1,6 @@
 import NeoifyCore
 import SwiftUI
 
-enum PlaylistCollectionDestination: Hashable {
-    case likedSongs
-    case playlist(SpotifyPlaylist)
-}
-
 struct PlaylistsListView: View {
     let session: AppSessionStore
 
@@ -16,7 +11,7 @@ struct PlaylistsListView: View {
     var body: some View {
         List {
             Section("音乐库") {
-                NavigationLink(value: PlaylistCollectionDestination.likedSongs) {
+                NavigationLink(value: AppNavigationDestination.likedSongs) {
                     LikedSongsRowView(count: libraryStore.savedTracksTotal)
                 }
             }
@@ -35,7 +30,7 @@ struct PlaylistsListView: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(libraryStore.playlists) { playlist in
-                        NavigationLink(value: PlaylistCollectionDestination.playlist(playlist)) {
+                        NavigationLink(value: AppNavigationDestination.playlist(playlist)) {
                             PlaylistRowView(playlist: playlist)
                         }
                         .onAppear {

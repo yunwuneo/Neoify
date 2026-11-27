@@ -52,8 +52,9 @@
 
 ### 3.2 Development Mode 约束与解码容错
 1. **账号前提**：应用所有者与被控账号均须持有有效 **Spotify Premium**；Development Mode 下 Dashboard 最多配置 **5 名白名单测试用户**。
-2. **裁剪字段防御**：Development Mode 下诸如 `popularity`、艺人 `followers`、批量 `available_markets` 等深度统计字段可能缺失或受限；搜索接口单页 `limit` 上限收紧（默认按 `<= 10` 安全处理）。所有非主键/非核心展示属性在 `Codable` 模型中**必须声明为 Optional (`?`)**，禁止因次要元数据缺失导致整包解码失败。
+2. **裁剪字段防御**：Development Mode 下诸如 `popularity`、艺人 `followers`、专辑 `album_group`、批量 `available_markets` 等深度统计字段可能缺失或受限；搜索接口与艺人作品列表（`GET /v1/artists/{id}/albums`）单页 `limit` 上限收紧（默认按 `<= 10` 安全处理）。所有非主键/非核心展示属性在 `Codable` 模型中**必须声明为 Optional (`?`)**，禁止因次要元数据缺失导致整包解码失败。
 3. **第三方歌单曲目读取受限（`403 Forbidden`）**：2026 年 Spotify Development Mode 下，`GET /v1/playlists/{id}/items` 仅允许读取当前用户拥有或协作的歌单明细，对搜索到的第三方公开歌单或 Spotify 官方歌单会返回 `403 Forbidden`；UI 必须明确区分该接口策略受限态与空歌单态，并引导用户通过 `PUT /v1/me/player/play`（`context_uri`）直接远程播放该歌单。
+4. **专辑 / 艺人曲库端点约束**：2026 Development Mode 已移除批量查询（`GET /v1/albums`、`GET /v1/artists`）与 `GET /v1/artists/{id}/top-tracks`。详情页须使用单体端点 `GET /v1/albums/{id}`、`GET /v1/albums/{id}/tracks`、`GET /v1/artists/{id}` 与 `GET /v1/artists/{id}/albums`（`limit <= 10`），艺人代表曲目改由 `GET /v1/search`（`artist:"..."`、`type=track`、`limit <= 10`）合规匹配。
 
 ### 3.3 防限流与播放状态同步引擎（防 `429 QUOTA_EXCEEDED`）
 配额按开发者账号池汇总计算，因此 `PlayerEngine` **严禁无脑高频轮询 `/v1/me/player`**：
@@ -122,25 +123,32 @@ Neoify/
 │   └── NeoifyCore/                  # 纯 Swift 核心业务包（无 SwiftUI 视图强耦合）
 │       ├── Package.swift
 │       ├── Sources/NeoifyCore/
-│       │   ├── Auth/                # PKCE 生成器、KeychainStore、AuthManager (actor)
+│       │   ├── Auth/                # PKCE 生成器、KeychainStore（支持共享访问组）、AuthManager (actor)
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
-│       │   ├── Models/              # DTO 与领域模型（Playlist, Track, PlaybackState, Device）
-│       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, LyricsService (LRCLIB)
-│       │   └── Engine/              # PlayerStore, LibraryStore, SearchStore, LyricsStore (@Observable)
+│       │   ├── Models/              # DTO 与领域模型（Playlist, Track, AlbumDetail, Artist, PlaybackState, Device）
+│       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, CatalogService, LyricsService (LRCLIB)
+│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore (@Observable)
+│       │   └── Widget/              # WidgetPlaybackSnapshot、SharedWidgetSnapshotStore、WidgetPlaybackController、NeoifyDeepLink
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
 └── App/
     ├── Shared/                      # iOS & macOS 共享 SwiftUI 层
-    │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup 与 macOS MenuBarExtra）
+    │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup、macOS MenuBarExtra、WidgetCenter 刷新与 Deep Link）
+    │   ├── Navigation/              # AppNavigationDestination 统一路由与 TrackCatalogMenuItems
     │   ├── Features/
     │   │   ├── Onboarding/          # Client ID 配置（BYOK）与 OAuth 登录引导
-    │   │   ├── Playlists/           # 歌单列表、歌单曲目详情、新建歌单与曲目增删
+    │   │   ├── Playlists/           # 歌单列表、歌单曲目详情、我点赞的歌曲、新建歌单与曲目增删
     │   │   ├── Search/              # 全局搜索（曲目、专辑、艺人、歌单）
+    │   │   ├── Catalog/             # 专辑详情页（AlbumDetailView）与艺人详情页（ArtistDetailView）
     │   │   ├── Lyrics/              # LRCLIB 同步歌词视图与点击 Seek
     │   │   ├── NowPlaying/          # 播放控制栏、全屏/详情播放页、队列抽屉、设备切换器
     │   │   └── Settings/            # 账号状态、Client ID 覆盖管理、配额/轮询状态诊断
-    │   └── DesignSystem/            # 封面异步缓存、色彩提取、Liquid Glass 控件封装
-    ├── iOS/                         # iOS 专属适配（紧凑悬浮 MiniPlayer、触觉反馈、Info.plist）
-    └── macOS/                       # macOS 专属适配（MenuBarExtra 弹窗视图、键盘快捷键、窗口栏）
+    │   └── DesignSystem/            # 封面异步缓存、Liquid Glass 控件封装、操作反馈横幅
+    ├── iOS/                         # iOS 专属适配（紧凑悬浮 MiniPlayer、触觉反馈、Info.plist、Neoify.entitlements）
+    ├── macOS/                       # macOS 专属适配（MenuBarExtra 弹窗视图、键盘快捷键、窗口栏、Neoify.entitlements）
+    └── Widget/                      # WidgetKit 桌面与锁屏小组件扩展
+        ├── Shared/                  # NeoifyWidgetBundle、TimelineProvider、AppIntents 控制指令、Small/Medium/Large/Accessory 视图
+        ├── iOS/                     # NeoifyWidget-iOS Info.plist 与 entitlements
+        └── macOS/                   # NeoifyWidget-macOS Info.plist 与 entitlements
 ```
 
 ---
@@ -171,9 +179,13 @@ Neoify/
    - 新建歌单（`POST /v1/me/playlists`）；
    - 向歌单添加/移除曲目（`POST / DELETE /v1/playlists/{id}/items`）。
 
-### 第三阶段（规划中）
-- **专辑 / 艺人详情页**：从曲目、搜索结果或正在播放页进入专辑与艺人详情页浏览及点播。
-- **桌面小组件（WidgetKit）**：iOS / macOS 桌面展示当前播放状态与基础控制按钮。
+### 第三阶段（已完成：专辑/艺人详情与桌面小组件）
+1. **专辑 / 艺人详情页**：
+   - 基于 2026 合规端点实现 `CatalogService` 与 `CatalogStore`（`GET /v1/albums/{id}`、`GET /v1/albums/{id}/tracks`、`GET /v1/artists/{id}`、`GET /v1/artists/{id}/albums` 限流 `limit <= 10`，以及基于 `GET /v1/search` 的艺人代表曲目）；
+   - 支持从搜索结果、歌单曲目、我点赞的歌曲、队列抽屉以及正在播放页（艺人/专辑标题与更多菜单）无缝进入专辑详情页与艺人详情页浏览、分页加载、收藏（`/v1/me/library`）与上下文点播；专辑与艺人页面之间支持互相跳转。
+2. **桌面与锁屏小组件（WidgetKit + AppIntents）**：
+   - 新增 `NeoifyWidget-iOS` 与 `NeoifyWidget-macOS` 扩展目标（通过 `project.yml` 嵌入主 App），支持 `systemSmall`、`systemMedium`、`systemLarge` 及 iOS 锁屏 `accessoryRectangular`；
+   - 基于 App Group 共享目录持久化 `WidgetPlaybackSnapshot` 与封面缩略图缓存，结合 Keychain 访问组与无头 `WidgetPlaybackController` 直接支持交互式播放/暂停、上一首、下一首、红心收藏与手动刷新（严格遵守 429 冷却期与保守刷新频率，进度条采用 `ProgressView(timerInterval:)` 零额外轮询），点击卡片通过 `neoify://now-playing` 直达正在播放界面。
 
 ### 第四阶段（规划中）
 - **UI/UX 深度优化与创意打磨**：封面动态取色与沉浸式氛围背景、macOS 键盘快捷键、iOS 触觉反馈与 Liquid Glass 细节精修。

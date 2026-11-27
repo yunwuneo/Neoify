@@ -8,9 +8,10 @@
 
 - **全平台统一控制底座**：纯 Swift 6 + Spotify Web API (2026 标准端点)，一套核心引擎驱动 iOS App、macOS 主窗口与 macOS `MenuBarExtra` 菜单栏面板。
 - **现正播放全套控制**：播放/暂停、切歌、平滑本地插值进度条与拖拽 Seek、随机/循环模式、远程音量、Connect 多设备无缝切换及播放队列预览。
-- **全局搜索**：支持按曲目、专辑、艺人、歌单分类搜索（遵循 2026 Development Mode 单页 `limit <= 10` 限制），支持直接点播、加入队列、收藏与加入歌单。
+- **全局搜索与专辑/艺人详情页**：支持按曲目、专辑、艺人、歌单分类搜索（遵循 2026 Development Mode 单页 `limit <= 10` 限制），并支持从搜索结果、歌单、我点赞的歌曲、队列及正在播放页直达专辑详情页（含分碟曲目、分页加载与收藏）与艺人详情页（含代表曲目、专辑/单曲筛选与关注）。
 - **第三方同步歌词（LRCLIB）**：自动从 LRCLIB 获取 LRC 时间轴歌词与纯文本歌词，复用本地单调时钟进度插值实现自动滚动高亮与点击歌词行 Seek（零额外 Spotify 配额消耗）。
-- **歌单、队列与收藏管理**：支持新建歌单（`POST /v1/me/playlists`）、向歌单添加/移除曲目（`POST / DELETE /v1/playlists/{id}/items`）、添加到待播队列（`POST /v1/me/player/queue`）与操作反馈、以及曲目红心收藏同步（`/v1/me/library`）。
+- **歌单、队列与收藏管理**：支持新建歌单（`POST /v1/me/playlists`）、向歌单添加/移除曲目（`POST / DELETE /v1/playlists/{id}/items`）、添加到待播队列（`POST /v1/me/player/queue`）与操作反馈、以及曲目/专辑/艺人红心收藏同步（`/v1/me/library`）。
+- **iOS / macOS 桌面小组件（WidgetKit）**：提供 Small / Medium / Large（及 iOS 锁屏 Rectangular）交互式小组件，通过 App Group 共享播放快照与封面缓存，并借助 AppIntents 直接完成播放/暂停、切歌与红心收藏。
 - **安全与灵活配置（BYOK）**：采用 OAuth 2.0 + PKCE (`S256`) 无密钥安全授权；既支持在 App 内填写个人 `Client ID`（存入 Keychain），也支持本地 `Config/Secrets.xcconfig` 编译期默认注入。
 
 ## 前置准备

@@ -4,37 +4,33 @@ import SwiftUI
 
 struct iOSRootView: View {
     let session: AppSessionStore
+    @Binding var focusNowPlayingTrigger: Int
 
     @State private var selectedTab = 0
     @State private var showNowPlayingSheet = false
+    @State private var playlistsPath = NavigationPath()
+    @State private var searchPath = NavigationPath()
+    @State private var nowPlayingPath = NavigationPath()
 
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab("歌单", systemImage: "music.note.list", value: 0) {
-                NavigationStack {
+                NavigationStack(path: $playlistsPath) {
                     PlaylistsListView(session: session)
-                        .navigationDestination(for: PlaylistCollectionDestination.self) { destination in
-                            switch destination {
-                            case .likedSongs:
-                                LikedSongsDetailView(session: session)
-                            case .playlist(let playlist):
-                                PlaylistDetailView(session: session, playlist: playlist)
-                            }
-                        }
+                        .neoifyCatalogDestinations(session: session)
+                }
+                .environment(\.neoifyNavigate) { destination in
+                    playlistsPath.append(destination)
                 }
             }
 
             Tab("搜索", systemImage: "magnifyingglass", value: 1, role: .search) {
-                NavigationStack {
+                NavigationStack(path: $searchPath) {
                     SearchView(session: session)
-                        .navigationDestination(for: PlaylistCollectionDestination.self) { destination in
-                            switch destination {
-                            case .likedSongs:
-                                LikedSongsDetailView(session: session)
-                            case .playlist(let playlist):
-                                PlaylistDetailView(session: session, playlist: playlist)
-                            }
-                        }
+                        .neoifyCatalogDestinations(session: session)
+                }
+                .environment(\.neoifyNavigate) { destination in
+                    searchPath.append(destination)
                 }
             }
 
@@ -51,8 +47,11 @@ struct iOSRootView: View {
             }
         }
         .actionFeedbackOverlay(session: session)
+        .onChange(of: focusNowPlayingTrigger) { _, _ in
+            showNowPlayingSheet = true
+        }
         .sheet(isPresented: $showNowPlayingSheet) {
-            NavigationStack {
+            NavigationStack(path: $nowPlayingPath) {
                 NowPlayingDetailView(session: session)
                     .navigationTitle("现正播放")
                     .navigationBarTitleDisplayMode(.inline)
@@ -61,8 +60,17 @@ struct iOSRootView: View {
                             Button("完成") { showNowPlayingSheet = false }
                         }
                     }
+                    .neoifyCatalogDestinations(session: session)
+            }
+            .environment(\.neoifyNavigate) { destination in
+                nowPlayingPath.append(destination)
             }
             .actionFeedbackOverlay(session: session)
+        }
+        .onChange(of: showNowPlayingSheet) { _, isPresented in
+            if !isPresented {
+                nowPlayingPath = NavigationPath()
+            }
         }
     }
 }

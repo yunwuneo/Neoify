@@ -12,8 +12,10 @@ enum MacSidebarDestination: Hashable {
 
 struct macOSRootView: View {
     let session: AppSessionStore
+    @Binding var focusNowPlayingTrigger: Int
 
     @State private var selection: MacSidebarDestination? = .nowPlaying
+    @State private var detailPath = NavigationPath()
     @State private var showCreatePlaylist = false
 
     private var libraryStore: LibraryStore { session.libraryStore }
@@ -77,28 +79,31 @@ struct macOSRootView: View {
                     }
                 }
             } detail: {
-                switch selection {
-                case .nowPlaying, .none:
-                    NowPlayingDetailView(session: session)
-                        .navigationTitle("现正播放")
-                case .search:
-                    SearchView(session: session) { playlist in
-                        selection = .playlist(playlist)
-                    }
-                case .likedSongs:
-                    LikedSongsDetailView(session: session)
-                case .settings:
-                    SettingsView(session: session)
-                case .playlist(let playlist):
-                    PlaylistDetailView(session: session, playlist: playlist)
+                NavigationStack(path: $detailPath) {
+                    detailRootView
+                        .neoifyCatalogDestinations(session: session)
+                }
+                .environment(\.neoifyNavigate) { destination in
+                    navigateTo(destination)
                 }
             }
 
             MiniPlayerBar(session: session) {
                 selection = .nowPlaying
+                detailPath = NavigationPath()
+            }
+            .environment(\.neoifyNavigate) { destination in
+                navigateTo(destination)
             }
         }
         .actionFeedbackOverlay(session: session)
+        .onChange(of: selection) { _, _ in
+            detailPath = NavigationPath()
+        }
+        .onChange(of: focusNowPlayingTrigger) { _, _ in
+            selection = .nowPlaying
+            detailPath = NavigationPath()
+        }
         .sheet(isPresented: $showCreatePlaylist) {
             CreatePlaylistSheet(session: session) { created in
                 selection = .playlist(created)
@@ -113,6 +118,33 @@ struct macOSRootView: View {
                 await libraryStore.loadSavedTracks(reset: true)
             }
         }
+    }
+
+    @ViewBuilder
+    private var detailRootView: some View {
+        switch selection {
+        case .nowPlaying, .none:
+            NowPlayingDetailView(session: session)
+                .navigationTitle("现正播放")
+        case .search:
+            SearchView(session: session) { playlist in
+                detailPath.append(AppNavigationDestination.playlist(playlist))
+            }
+        case .likedSongs:
+            LikedSongsDetailView(session: session)
+        case .settings:
+            SettingsView(session: session)
+        case .playlist(let playlist):
+            PlaylistDetailView(session: session, playlist: playlist)
+        }
+    }
+
+    private func navigateTo(_ destination: AppNavigationDestination) {
+        if selection == .settings {
+            selection = .nowPlaying
+            detailPath = NavigationPath()
+        }
+        detailPath.append(destination)
     }
 }
 #endif

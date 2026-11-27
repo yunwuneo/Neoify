@@ -5,6 +5,7 @@ struct SearchView: View {
     let session: AppSessionStore
     var onSelectPlaylist: ((SpotifyPlaylist) -> Void)? = nil
 
+    @Environment(\.neoifyNavigate) private var navigate
     @State private var trackForAddToPlaylist: SpotifyTrack?
 
     private var playerStore: PlayerStore { session.playerStore }
@@ -210,6 +211,8 @@ struct SearchView: View {
                 } label: {
                     Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
                 }
+
+                TrackCatalogMenuItems(track: track)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.subheadline)
@@ -251,12 +254,15 @@ struct SearchView: View {
             } label: {
                 Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
             }
+
+            TrackCatalogMenuItems(track: track)
         }
     }
 
+    @ViewBuilder
     private func albumRow(_ album: SpotifyAlbum) -> some View {
         let artistsText = album.artists?.map(\.name).joined(separator: ", ") ?? ""
-        return HStack(spacing: 12) {
+        let content = HStack(spacing: 12) {
             ArtworkView(url: album.artworkURL, cornerRadius: 8, placeholderSymbol: "square.stack")
                 .frame(width: 48, height: 48)
 
@@ -268,11 +274,11 @@ struct SearchView: View {
                     if !artistsText.isEmpty {
                         Text(artistsText)
                     }
-                    if let year = album.releaseDate?.prefix(4), !year.isEmpty {
+                    if let year = album.releaseYear {
                         if !artistsText.isEmpty {
                             Text("·")
                         }
-                        Text(String(year))
+                        Text(year)
                     }
                 }
                 .font(.caption)
@@ -282,7 +288,7 @@ struct SearchView: View {
 
             Spacer(minLength: 8)
 
-            if let uri = album.uri {
+            if let uri = album.resolvedURI {
                 Button {
                     ClipboardHelper.triggerSelectionHaptic()
                     Task { await playerStore.playContext(contextURI: uri) }
@@ -295,16 +301,41 @@ struct SearchView: View {
                 .help("播放专辑")
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard let uri = album.uri else { return }
-            ClipboardHelper.triggerSelectionHaptic()
-            Task { await playerStore.playContext(contextURI: uri) }
+
+        if album.navigableID != nil {
+            NavigationLink(value: AppNavigationDestination.album(album)) {
+                content
+            }
+            .contextMenu {
+                if let uri = album.resolvedURI {
+                    Button {
+                        Task { await playerStore.playContext(contextURI: uri) }
+                    } label: {
+                        Label("播放专辑", systemImage: "play.fill")
+                    }
+                }
+                if let navigate {
+                    Button {
+                        navigate(.album(album))
+                    } label: {
+                        Label("查看专辑详情", systemImage: "square.stack")
+                    }
+                }
+            }
+        } else {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard let uri = album.resolvedURI else { return }
+                    ClipboardHelper.triggerSelectionHaptic()
+                    Task { await playerStore.playContext(contextURI: uri) }
+                }
         }
     }
 
+    @ViewBuilder
     private func artistRow(_ artist: SpotifyArtist) -> some View {
-        HStack(spacing: 12) {
+        let content = HStack(spacing: 12) {
             ArtworkView(url: artist.artworkURL, cornerRadius: 24, placeholderSymbol: "person.fill")
                 .frame(width: 48, height: 48)
 
@@ -319,7 +350,7 @@ struct SearchView: View {
 
             Spacer(minLength: 8)
 
-            if let uri = artist.uri {
+            if let uri = artist.resolvedURI {
                 Button {
                     ClipboardHelper.triggerSelectionHaptic()
                     Task { await playerStore.playContext(contextURI: uri) }
@@ -329,14 +360,38 @@ struct SearchView: View {
                         .foregroundStyle(.green)
                 }
                 .buttonStyle(.plain)
-                .help("播放艺人热门曲目")
+                .help("播放艺人")
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard let uri = artist.uri else { return }
-            ClipboardHelper.triggerSelectionHaptic()
-            Task { await playerStore.playContext(contextURI: uri) }
+
+        if artist.navigableID != nil {
+            NavigationLink(value: AppNavigationDestination.artist(artist)) {
+                content
+            }
+            .contextMenu {
+                if let uri = artist.resolvedURI {
+                    Button {
+                        Task { await playerStore.playContext(contextURI: uri) }
+                    } label: {
+                        Label("播放艺人", systemImage: "play.fill")
+                    }
+                }
+                if let navigate {
+                    Button {
+                        navigate(.artist(artist))
+                    } label: {
+                        Label("查看艺人详情", systemImage: "person.wave.2")
+                    }
+                }
+            }
+        } else {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard let uri = artist.resolvedURI else { return }
+                    ClipboardHelper.triggerSelectionHaptic()
+                    Task { await playerStore.playContext(contextURI: uri) }
+                }
         }
     }
 
@@ -361,7 +416,7 @@ struct SearchView: View {
                 onSelectPlaylist(playlist)
             }
         } else {
-            NavigationLink(value: PlaylistCollectionDestination.playlist(playlist)) {
+            NavigationLink(value: AppNavigationDestination.playlist(playlist)) {
                 PlaylistRowView(playlist: playlist)
             }
             .contextMenu {

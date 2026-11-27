@@ -35,6 +35,8 @@
 	</array>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NEOIFY_APP_GROUP_ID</key>
+	<string>$(APP_GROUP_ID)</string>
 	<key>SPOTIFY_DEFAULT_CLIENT_ID</key>
 	<string>$(SPOTIFY_DEFAULT_CLIENT_ID)</string>
 </dict>

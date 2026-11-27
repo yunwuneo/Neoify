@@ -149,6 +149,52 @@ public extension SpotifyEndpoint {
         )
     }
 
+    /// Single album details (`GET /v1/albums/{id}`). Note: bulk `GET /v1/albums` was removed in 2026 Development Mode.
+    static func album(id: String) -> SpotifyEndpoint {
+        let escapedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return SpotifyEndpoint(path: "/v1/albums/\(escapedID)", method: .get)
+    }
+
+    /// Paginated tracks of an album (`GET /v1/albums/{id}/tracks`).
+    static func albumTracks(albumID: String, limit: Int = 50, offset: Int = 0) -> SpotifyEndpoint {
+        let escapedID = albumID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? albumID
+        return SpotifyEndpoint(
+            path: "/v1/albums/\(escapedID)/tracks",
+            method: .get,
+            queryItems: [
+                URLQueryItem(name: "limit", value: String(max(1, min(limit, 50)))),
+                URLQueryItem(name: "offset", value: String(max(0, offset)))
+            ]
+        )
+    }
+
+    /// Single artist details (`GET /v1/artists/{id}`). Note: bulk `GET /v1/artists` and `/top-tracks` were removed in 2026 Development Mode.
+    static func artist(id: String) -> SpotifyEndpoint {
+        let escapedID = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return SpotifyEndpoint(path: "/v1/artists/\(escapedID)", method: .get)
+    }
+
+    /// 2026 Development Mode safe artist discography (`GET /v1/artists/{id}/albums`): clamps `limit` to `1...10`.
+    static func artistAlbums(
+        artistID: String,
+        includeGroups: [SpotifyArtistAlbumGroup] = [.album, .single],
+        limit: Int = 10,
+        offset: Int = 0
+    ) -> SpotifyEndpoint {
+        let escapedID = artistID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? artistID
+        let resolvedGroups = includeGroups.isEmpty ? [.album, .single] : includeGroups
+        let groupsValue = resolvedGroups.map(\.rawValue).joined(separator: ",")
+        return SpotifyEndpoint(
+            path: "/v1/artists/\(escapedID)/albums",
+            method: .get,
+            queryItems: [
+                URLQueryItem(name: "include_groups", value: groupsValue),
+                URLQueryItem(name: "limit", value: String(max(1, min(limit, 10)))),
+                URLQueryItem(name: "offset", value: String(max(0, offset)))
+            ]
+        )
+    }
+
     /// Paginated listing of the current user's Liked Songs (`GET /v1/me/tracks`).
     /// Note: Saving, removing, and checking saved status use `/v1/me/library` and `/v1/me/library/contains`.
     static func savedTracks(limit: Int = 50, offset: Int = 0) -> SpotifyEndpoint {

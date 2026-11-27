@@ -322,6 +322,8 @@ struct PlaylistDetailView: View {
             Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
         }
 
+        TrackCatalogMenuItems(track: track)
+
         if canEditPlaylist {
             Divider()
             Button(role: .destructive) {

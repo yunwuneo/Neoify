@@ -49,22 +49,33 @@ public final class PlayerStore {
     private let libraryService: any LibraryServicing
     private let clock: any NeoifyClock
     private let timing: TimingConfiguration
+    private let widgetSnapshotStore: (any WidgetSnapshotStoring)?
+    private let httpClient: (any HTTPClientProtocol)?
+    private let onWidgetSnapshotChanged: (@Sendable () -> Void)?
 
     private var pollingTask: Task<Void, Never>?
     private var seekDebounceTask: Task<Void, Never>?
     private var volumeDebounceTask: Task<Void, Never>?
     private var reconciliationTask: Task<Void, Never>?
+    private var artworkCacheTask: Task<Void, Never>?
+    private var lastPublishedSnapshot: WidgetPlaybackSnapshot?
 
     public init(
         playerService: any PlayerServicing,
         libraryService: any LibraryServicing,
         clock: any NeoifyClock = SystemNeoifyClock(),
-        timing: TimingConfiguration = TimingConfiguration()
+        timing: TimingConfiguration = TimingConfiguration(),
+        widgetSnapshotStore: (any WidgetSnapshotStoring)? = nil,
+        httpClient: (any HTTPClientProtocol)? = nil,
+        onWidgetSnapshotChanged: (@Sendable () -> Void)? = nil
     ) {
         self.playerService = playerService
         self.libraryService = libraryService
         self.clock = clock
         self.timing = timing
+        self.widgetSnapshotStore = widgetSnapshotStore
+        self.httpClient = httpClient
+        self.onWidgetSnapshotChanged = onWidgetSnapshotChanged
         self.anchorInstant = clock.monotonicNow()
     }
 
@@ -154,12 +165,14 @@ public final class PlayerStore {
                 applyServerPlaybackState(state)
 
                 let newURI = state.item?.uri
-                if newURI != previousTrackURI || isCurrentTrackSaved == nil {
+                let trackChanged = newURI != previousTrackURI
+                if trackChanged || isCurrentTrackSaved == nil {
                     await syncCurrentTrackSavedStatus(uri: newURI)
                 }
-                if includeQueue {
+                if includeQueue || trackChanged {
                     await refreshQueue()
                 }
+                publishWidgetSnapshot(isAuthenticated: true)
             } else {
                 // HTTP 204 No Content: no active Connect playback session.
                 playbackState = nil
@@ -167,6 +180,7 @@ public final class PlayerStore {
                 isNoActiveDevice = true
                 updateAnchor(progressMs: 0, isPlaying: false)
                 await refreshDevices()
+                publishWidgetSnapshot(isAuthenticated: true)
             }
         } catch {
             await handleError(error, triggerDeviceFallbackIfNeeded: true)
@@ -209,6 +223,7 @@ public final class PlayerStore {
         playbackState?.isPlaying = targetPlaying
         playbackState?.progressMs = currentPos
         updateAnchor(progressMs: currentPos, isPlaying: targetPlaying)
+        publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
 
         do {
             if targetPlaying {
@@ -228,6 +243,7 @@ public final class PlayerStore {
         } catch {
             // Rollback on failure
             applyServerPlaybackState(snapshot)
+            publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
             await handleError(error, triggerDeviceFallbackIfNeeded: true)
         }
     }
@@ -458,6 +474,7 @@ public final class PlayerStore {
         let previousValue = isCurrentTrackSaved ?? false
         let nextValue = !previousValue
         isCurrentTrackSaved = nextValue
+        publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
 
         do {
             if nextValue {
@@ -468,6 +485,7 @@ public final class PlayerStore {
             lastErrorMessage = nil
         } catch {
             isCurrentTrackSaved = previousValue
+            publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
             await handleError(error, triggerDeviceFallbackIfNeeded: false)
         }
     }
@@ -475,7 +493,97 @@ public final class PlayerStore {
     public func syncSavedStateFromExternalToggle(uri: String, isSaved: Bool) {
         if currentTrack?.uri == uri {
             isCurrentTrackSaved = isSaved
+            publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
         }
+    }
+
+    public func publishWidgetSnapshot(isAuthenticated: Bool = true, forceReload: Bool = false) {
+        guard let widgetSnapshotStore else { return }
+
+        let now = clock.wallNow()
+        let snapshot = WidgetPlaybackSnapshot.from(
+            playbackState: playbackState,
+            queue: queue,
+            isAuthenticated: isAuthenticated,
+            isCurrentTrackSaved: isCurrentTrackSaved,
+            isNoActiveDevice: isNoActiveDevice,
+            rateLimitCooldownUntil: rateLimitCooldownUntil,
+            activeDevice: activeDevice,
+            progressMs: interpolatedProgressMs(),
+            now: now
+        )
+        widgetSnapshotStore.saveSnapshot(snapshot)
+
+        let shouldReload = forceReload || Self.requiresTimelineReload(previous: lastPublishedSnapshot, next: snapshot)
+        lastPublishedSnapshot = snapshot
+
+        let currentArtURL = snapshot.artworkURLString
+        let nextArtURL = snapshot.upcomingTracks.first?.artworkURLString
+        let needsCurrentArtwork = currentArtURL.map { !$0.isEmpty && widgetSnapshotStore.loadArtworkData(for: $0) == nil } ?? false
+        let needsNextArtwork = nextArtURL.map { !$0.isEmpty && widgetSnapshotStore.loadArtworkData(for: $0) == nil } ?? false
+
+        if (needsCurrentArtwork || needsNextArtwork), let httpClient {
+            artworkCacheTask?.cancel()
+            let onChanged = onWidgetSnapshotChanged
+            artworkCacheTask = Task {
+                var downloadedCurrent = false
+                if needsCurrentArtwork, let urlString = currentArtURL, let url = URL(string: urlString) {
+                    let request = HTTPRequest(url: url, method: .get, timeoutInterval: 10)
+                    if let response = try? await httpClient.send(request),
+                       (200 ..< 300).contains(response.statusCode),
+                       !response.body.isEmpty {
+                        let processed = WidgetArtworkDownsampler.makeWidgetThumbnailData(from: response.body) ?? response.body
+                        widgetSnapshotStore.saveArtworkData(processed, for: urlString)
+                        downloadedCurrent = true
+                    }
+                }
+
+                if needsNextArtwork, let urlString = nextArtURL, let url = URL(string: urlString) {
+                    let request = HTTPRequest(url: url, method: .get, timeoutInterval: 10)
+                    if let response = try? await httpClient.send(request),
+                       (200 ..< 300).contains(response.statusCode),
+                       !response.body.isEmpty {
+                        let processed = WidgetArtworkDownsampler.makeWidgetThumbnailData(from: response.body) ?? response.body
+                        widgetSnapshotStore.saveArtworkData(processed, for: urlString)
+                    }
+                }
+
+                guard !Task.isCancelled else { return }
+                if shouldReload || downloadedCurrent {
+                    onChanged?()
+                }
+            }
+            // If current artwork is not yet cached, wait for artworkCacheTask to trigger ONE clean reload
+            // instead of firing two rapid reloads that WidgetKit would throttle/drop.
+            if needsCurrentArtwork {
+                return
+            }
+        }
+
+        if shouldReload {
+            onWidgetSnapshotChanged?()
+        }
+    }
+
+    private static func requiresTimelineReload(
+        previous: WidgetPlaybackSnapshot?,
+        next: WidgetPlaybackSnapshot
+    ) -> Bool {
+        guard let previous else { return true }
+        if previous.isAuthenticated != next.isAuthenticated
+            || previous.trackURI != next.trackURI
+            || previous.isPlaying != next.isPlaying
+            || previous.isCurrentTrackSaved != next.isCurrentTrackSaved
+            || previous.deviceName != next.deviceName
+            || previous.isNoActiveDevice != next.isNoActiveDevice
+            || previous.repeatMode != next.repeatMode
+            || previous.upcomingTracks.first?.trackURI != next.upcomingTracks.first?.trackURI
+            || previous.rateLimitCooldownUntil != next.rateLimitCooldownUntil {
+            return true
+        }
+        // Detect manual seek jumps (> 4 seconds drift from expected linear playback).
+        let expected = previous.estimatedProgressMs(at: next.updatedAt)
+        return abs(expected - next.progressMs) > 4_000
     }
 
     public func clearError() {
@@ -491,6 +599,8 @@ public final class PlayerStore {
         volumeDebounceTask = nil
         reconciliationTask?.cancel()
         reconciliationTask = nil
+        artworkCacheTask?.cancel()
+        artworkCacheTask = nil
 
         playbackState = nil
         devices = []
@@ -503,6 +613,7 @@ public final class PlayerStore {
         lastErrorMessage = nil
         scrubbingProgressMs = nil
         updateAnchor(progressMs: 0, isPlaying: false)
+        publishWidgetSnapshot(isAuthenticated: false, forceReload: true)
     }
 
     // MARK: - Adaptive Polling Engine
@@ -623,6 +734,7 @@ public final class PlayerStore {
                 rateLimitCooldownUntil = clock.wallNow().addingTimeInterval(retryAfterSeconds)
                 rateLimitReason = reason
                 lastErrorMessage = spotifyError.localizedDescription
+                publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
                 return
             case .noActiveDevice:
                 isNoActiveDevice = true
@@ -630,6 +742,7 @@ public final class PlayerStore {
                 if triggerDeviceFallbackIfNeeded {
                     await refreshDevices()
                 }
+                publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
                 return
             default:
                 lastErrorMessage = spotifyError.localizedDescription

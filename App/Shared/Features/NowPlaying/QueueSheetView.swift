@@ -3,6 +3,7 @@ import SwiftUI
 
 struct QueueSheetView: View {
     let session: AppSessionStore
+    var onNavigate: ((AppNavigationDestination) -> Void)? = nil
 
     @State private var trackForAddToPlaylist: SpotifyTrack?
 
@@ -108,6 +109,8 @@ struct QueueSheetView: View {
             } label: {
                 Label(isSaved ? "取消收藏" : "收藏到音乐库", systemImage: isSaved ? "heart.slash" : "heart")
             }
+
+            TrackCatalogMenuItems(track: track, onNavigate: onNavigate)
         }
     }
 }

@@ -57,43 +57,59 @@ public struct SpotifyUser: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+public struct SpotifyFollowers: Codable, Sendable, Equatable, Hashable {
+    public let href: String?
+    public let total: Int?
+
+    public init(href: String? = nil, total: Int? = nil) {
+        self.href = href
+        self.total = total
+    }
+}
+
+public struct SpotifyCopyright: Codable, Sendable, Equatable, Hashable {
+    public let text: String?
+    public let type: String?
+
+    public init(text: String? = nil, type: String? = nil) {
+        self.text = text
+        self.type = type
+    }
+}
+
+public enum SpotifyArtistAlbumGroup: String, Codable, Sendable, Equatable, Hashable, CaseIterable {
+    case album
+    case single
+    case appearsOn = "appears_on"
+    case compilation
+
+    public var displayTitle: String {
+        switch self {
+        case .album: return "专辑"
+        case .single: return "单曲 / EP"
+        case .compilation: return "合辑"
+        case .appearsOn: return "参与作品"
+        }
+    }
+}
+
 public struct SpotifyArtist: Codable, Sendable, Equatable, Hashable, Identifiable {
     public let id: String?
     public let name: String
     public let uri: String?
     public let images: [SpotifyImage]?
+    public let genres: [String]?
+    public let followers: SpotifyFollowers?
+    public let popularity: Int?
 
     public var stableID: String {
         id ?? uri ?? name
     }
 
-    public var artworkURL: URL? {
-        images?.first?.imageURL
-    }
-
-    public init(
-        id: String? = nil,
-        name: String,
-        uri: String? = nil,
-        images: [SpotifyImage]? = nil
-    ) {
-        self.id = id
-        self.name = name
-        self.uri = uri
-        self.images = images
-    }
-}
-
-public struct SpotifyAlbum: Codable, Sendable, Equatable, Hashable, Identifiable {
-    public let id: String?
-    public let name: String
-    public let uri: String?
-    public let images: [SpotifyImage]?
-    public let releaseDate: String?
-    public let artists: [SpotifyArtist]?
-
-    public var stableID: String {
-        id ?? uri ?? name
+    public var resolvedURI: String? {
+        if let uri, !uri.isEmpty { return uri }
+        if let id, !id.isEmpty { return "spotify:artist:\(id)" }
+        return nil
     }
 
     public var artworkURL: URL? {
@@ -105,8 +121,76 @@ public struct SpotifyAlbum: Codable, Sendable, Equatable, Hashable, Identifiable
         name: String,
         uri: String? = nil,
         images: [SpotifyImage]? = nil,
+        genres: [String]? = nil,
+        followers: SpotifyFollowers? = nil,
+        popularity: Int? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.uri = uri
+        self.images = images
+        self.genres = genres
+        self.followers = followers
+        self.popularity = popularity
+    }
+}
+
+public struct SpotifyAlbum: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public let id: String?
+    public let name: String
+    public let uri: String?
+    public let images: [SpotifyImage]?
+    public let releaseDate: String?
+    public let artists: [SpotifyArtist]?
+    public let albumType: String?
+    public let totalTracks: Int?
+    public let label: String?
+
+    public var stableID: String {
+        id ?? uri ?? name
+    }
+
+    public var resolvedURI: String? {
+        if let uri, !uri.isEmpty { return uri }
+        if let id, !id.isEmpty { return "spotify:album:\(id)" }
+        return nil
+    }
+
+    public var artworkURL: URL? {
+        images?.first?.imageURL
+    }
+
+    public var artistNames: String {
+        if let artists, !artists.isEmpty {
+            return artists.map(\.name).joined(separator: ", ")
+        }
+        return ""
+    }
+
+    public var releaseYear: String? {
+        guard let releaseDate, releaseDate.count >= 4 else { return nil }
+        return String(releaseDate.prefix(4))
+    }
+
+    public var localizedAlbumType: String? {
+        switch albumType?.lowercased() {
+        case "album": return "专辑"
+        case "single": return "单曲 / EP"
+        case "compilation": return "合辑"
+        default: return nil
+        }
+    }
+
+    public init(
+        id: String? = nil,
+        name: String,
+        uri: String? = nil,
+        images: [SpotifyImage]? = nil,
         releaseDate: String? = nil,
-        artists: [SpotifyArtist]? = nil
+        artists: [SpotifyArtist]? = nil,
+        albumType: String? = nil,
+        totalTracks: Int? = nil,
+        label: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -114,6 +198,9 @@ public struct SpotifyAlbum: Codable, Sendable, Equatable, Hashable, Identifiable
         self.images = images
         self.releaseDate = releaseDate
         self.artists = artists
+        self.albumType = albumType
+        self.totalTracks = totalTracks
+        self.label = label
     }
 
     enum CodingKeys: String, CodingKey {
@@ -123,6 +210,94 @@ public struct SpotifyAlbum: Codable, Sendable, Equatable, Hashable, Identifiable
         case images
         case releaseDate = "release_date"
         case artists
+        case albumType = "album_type"
+        case totalTracks = "total_tracks"
+        case label
+    }
+}
+
+public struct SpotifyAlbumDetail: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let uri: String
+    public let albumType: String?
+    public let totalTracks: Int?
+    public let releaseDate: String?
+    public let releaseDatePrecision: String?
+    public let label: String?
+    public let copyrights: [SpotifyCopyright]?
+    public let images: [SpotifyImage]?
+    public let artists: [SpotifyArtist]?
+    public let tracks: SpotifyPaging<SpotifyTrack>?
+
+    public var artworkURL: URL? {
+        images?.first?.imageURL
+    }
+
+    public var asAlbum: SpotifyAlbum {
+        SpotifyAlbum(
+            id: id,
+            name: name,
+            uri: uri,
+            images: images,
+            releaseDate: releaseDate,
+            artists: artists,
+            albumType: albumType,
+            totalTracks: totalTracks,
+            label: label
+        )
+    }
+
+    public var enrichedTracks: [SpotifyTrack] {
+        let summary = asAlbum
+        return (tracks?.items ?? []).map { $0.withAlbum(summary) }
+    }
+
+    public var totalDurationMs: Int {
+        (tracks?.items ?? []).reduce(0) { $0 + $1.effectiveDurationMs }
+    }
+
+    public init(
+        id: String,
+        name: String,
+        uri: String,
+        albumType: String? = nil,
+        totalTracks: Int? = nil,
+        releaseDate: String? = nil,
+        releaseDatePrecision: String? = nil,
+        label: String? = nil,
+        copyrights: [SpotifyCopyright]? = nil,
+        images: [SpotifyImage]? = nil,
+        artists: [SpotifyArtist]? = nil,
+        tracks: SpotifyPaging<SpotifyTrack>? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.uri = uri
+        self.albumType = albumType
+        self.totalTracks = totalTracks
+        self.releaseDate = releaseDate
+        self.releaseDatePrecision = releaseDatePrecision
+        self.label = label
+        self.copyrights = copyrights
+        self.images = images
+        self.artists = artists
+        self.tracks = tracks
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case uri
+        case albumType = "album_type"
+        case totalTracks = "total_tracks"
+        case releaseDate = "release_date"
+        case releaseDatePrecision = "release_date_precision"
+        case label
+        case copyrights
+        case images
+        case artists
+        case tracks
     }
 }
 
@@ -187,6 +362,43 @@ public struct SpotifyTrack: Codable, Sendable, Equatable, Hashable, Identifiable
 
     public var artworkURL: URL? {
         album?.artworkURL ?? images?.first?.imageURL ?? show?.images?.first?.imageURL
+    }
+
+    /// Prefers a medium (~300px) image for WidgetKit to avoid oversized image archiving issues.
+    public var widgetArtworkURL: URL? {
+        let candidates = album?.images ?? images ?? show?.images ?? []
+        if let medium = candidates
+            .filter({ ($0.width ?? 0) >= 240 && ($0.width ?? 0) <= 400 })
+            .compactMap(\.imageURL)
+            .first {
+            return medium
+        }
+        if let smallestAdequate = candidates
+            .sorted(by: { ($0.width ?? Int.max) < ($1.width ?? Int.max) })
+            .first(where: { ($0.width ?? 0) >= 200 })?.imageURL {
+            return smallestAdequate
+        }
+        return artworkURL
+    }
+
+    /// Returns a copy with parent album metadata populated when simplified track payloads omit `album`.
+    public func withAlbum(_ parentAlbum: SpotifyAlbum) -> SpotifyTrack {
+        guard album == nil else { return self }
+        return SpotifyTrack(
+            id: id,
+            uri: uri,
+            name: name,
+            durationMs: durationMs,
+            explicit: explicit,
+            trackNumber: trackNumber,
+            discNumber: discNumber,
+            isLocal: isLocal,
+            type: type,
+            artists: artists,
+            album: parentAlbum,
+            show: show,
+            images: images
+        )
     }
 
     public init(

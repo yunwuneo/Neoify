@@ -34,6 +34,13 @@ public actor AuthManager {
         return stored
     }
 
+    /// Ensures existing Keychain credentials (tokens & BYOK Client ID) are placed in the shared
+    /// Keychain Access Group so iOS/macOS Widget extensions can authenticate independently in the background.
+    public func migrateCredentialsToSharedGroupIfNeeded() {
+        keychain.migrateToSharedAccessGroupIfNeeded(for: KeychainKey.authTokens.rawValue)
+        keychain.migrateToSharedAccessGroupIfNeeded(for: KeychainKey.userClientID.rawValue)
+    }
+
     public func makeAuthorizationRequest(showDialog: Bool = false) throws -> AuthorizationRequest {
         let resolved = try clientIDConfig.resolve()
         guard let clientID = resolved.clientID else {

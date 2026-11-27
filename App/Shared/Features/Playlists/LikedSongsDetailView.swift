@@ -223,5 +223,7 @@ struct LikedSongsDetailView: View {
         } label: {
             Label("取消点赞", systemImage: "heart.slash")
         }
+
+        TrackCatalogMenuItems(track: track)
     }
 }
