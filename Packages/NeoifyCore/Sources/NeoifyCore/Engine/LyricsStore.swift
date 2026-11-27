@@ -7,14 +7,96 @@ public final class LyricsStore {
     public private(set) var currentTrackURI: String?
     public private(set) var lyrics: TrackLyrics?
     public private(set) var isLoading = false
+    public private(set) var isSavingOverride = false
     public private(set) var errorMessage: String?
 
     private let lyricsService: any LyricsServicing
+    private let enhancedService: (any EnhancedLyricsServicing)?
     private var cache: [String: TrackLyrics?] = [:]
     private var activeFetchTask: Task<Void, Never>?
 
     public init(lyricsService: any LyricsServicing) {
         self.lyricsService = lyricsService
+        self.enhancedService = lyricsService as? any EnhancedLyricsServicing
+    }
+
+    public var supportsEnhancementOverrides: Bool {
+        enhancedService != nil
+    }
+
+    /// Immediately updates the local offset for smooth live preview and persists it to the backend.
+    @discardableResult
+    public func updateOffsetMs(for track: SpotifyTrack, offsetMs: Int) async -> Bool {
+        let clamped = max(-30_000, min(30_000, offsetMs))
+        if currentTrackURI == track.uri, let existing = lyrics {
+            let updated = existing.withOffsetMs(clamped)
+            lyrics = updated
+            cache[track.uri] = updated
+        }
+
+        guard let enhancedService else { return false }
+        isSavingOverride = true
+        defer { isSavingOverride = false }
+
+        do {
+            _ = try await enhancedService.saveOverride(
+                trackURI: track.uri,
+                offsetMs: clamped,
+                customSyncedLyrics: nil,
+                customPlainLyrics: nil,
+                bilingualLyrics: nil
+            )
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func saveLyricsOverride(
+        for track: SpotifyTrack,
+        offsetMs: Int,
+        customSyncedLyrics: String?,
+        customPlainLyrics: String?,
+        bilingualLyrics: String?
+    ) async -> Bool {
+        guard let enhancedService else { return false }
+        isSavingOverride = true
+        errorMessage = nil
+        defer { isSavingOverride = false }
+
+        do {
+            _ = try await enhancedService.saveOverride(
+                trackURI: track.uri,
+                offsetMs: offsetMs,
+                customSyncedLyrics: customSyncedLyrics,
+                customPlainLyrics: customPlainLyrics,
+                bilingualLyrics: bilingualLyrics
+            )
+            await loadLyrics(for: track, forceReload: true)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    public func resetLyricsOverride(for track: SpotifyTrack) async -> Bool {
+        guard let enhancedService else { return false }
+        isSavingOverride = true
+        errorMessage = nil
+        defer { isSavingOverride = false }
+
+        do {
+            try await enhancedService.deleteOverride(trackURI: track.uri)
+            await loadLyrics(for: track, forceReload: true)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
     }
 
     public func loadLyrics(for track: SpotifyTrack?, forceReload: Bool = false) async {

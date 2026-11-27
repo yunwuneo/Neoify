@@ -186,7 +186,7 @@ struct macOSRootView: View {
             .frame(minWidth: 400, minHeight: 460)
         }
         .sheet(isPresented: $showDevicesSheet) {
-            DevicePickerView(playerStore: session.playerStore, accentColor: accentColor)
+            DevicePickerView(playerStore: session.playerStore, cloudSyncStore: session.cloudSyncStore, accentColor: accentColor)
                 .frame(minWidth: 360, minHeight: 300)
         }
         .sheet(isPresented: $commandRouter.showShortcutsSheet) {

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DevicePickerView: View {
     let playerStore: PlayerStore
+    var cloudSyncStore: CloudSyncStore? = nil
     var accentColor: Color = .green
 
     var body: some View {
@@ -67,7 +68,7 @@ struct DevicePickerView: View {
                                 }
 
                                 VStack(alignment: .leading, spacing: 2.5) {
-                                    Text(device.name)
+                                    Text(cloudSyncStore?.displayName(for: device) ?? device.name)
                                         .font(.subheadline.weight(device.isActive ? .semibold : .medium))
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)

@@ -15,6 +15,13 @@
       "when": 1764255600000,
       "tag": "0001_phase5b_scrobbles_snapshots",
       "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1764264000000,
+      "tag": "0002_phase5c_sync_lyrics",
+      "breakpoints": false
     }
   ]
 }

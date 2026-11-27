@@ -49,6 +49,7 @@ public final class AppSessionStore {
     public let scrobbleReporter: ScrobbleReporter
     public let listeningStatsStore: ListeningStatsStore
     public let playlistSnapshotStore: PlaylistSnapshotStore
+    public let cloudSyncStore: CloudSyncStore
 
     private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
@@ -74,7 +75,18 @@ public final class AppSessionStore {
         let libraryService = LibraryService(apiClient: apiClient)
         let searchService = SearchService(apiClient: apiClient)
         let catalogService = CatalogService(apiClient: apiClient)
-        let lyricsService = LRCLIBLyricsService(httpClient: httpClient)
+        let directLyricsService = LRCLIBLyricsService(httpClient: httpClient)
+        let backendSession = BackendSessionStore(
+            keychain: keychain,
+            httpClient: httpClient
+        )
+        let enhancedLyricsService = BackendEnhancedLyricsService(
+            apiClient: backendSession.apiClient,
+            fallbackDirectService: directLyricsService,
+            isBackendAvailable: { [weak backendSession] in
+                await MainActor.run { backendSession?.isSignedIn ?? false }
+            }
+        )
 
         self.init(
             authManager: authManager,
@@ -94,16 +106,13 @@ public final class AppSessionStore {
                 libraryService: libraryService
             ),
             searchStore: SearchStore(searchService: searchService, clock: clock),
-            lyricsStore: LyricsStore(lyricsService: lyricsService),
+            lyricsStore: LyricsStore(lyricsService: enhancedLyricsService),
             catalogStore: CatalogStore(catalogService: catalogService, searchService: searchService),
             artworkPaletteStore: ArtworkPaletteStore(
                 httpClient: httpClient,
                 widgetSnapshotStore: widgetSnapshotStore
             ),
-            backendSession: BackendSessionStore(
-                keychain: keychain,
-                httpClient: httpClient
-            ),
+            backendSession: backendSession,
             clock: clock
         )
     }
@@ -155,12 +164,18 @@ public final class AppSessionStore {
             playlistService: PlaylistService(apiClient: apiClient),
             isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
         )
+        let syncService = BackendSyncService(apiClient: backendSession.apiClient)
+        let cloudSyncStore = CloudSyncStore(
+            syncService: syncService,
+            isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
+        )
 
         self.artworkPaletteStore = artworkPaletteStore
         self.backendSession = backendSession
         self.scrobbleReporter = scrobbleReporter
         self.listeningStatsStore = listeningStatsStore
         self.playlistSnapshotStore = playlistSnapshotStore
+        self.cloudSyncStore = cloudSyncStore
         self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,
@@ -172,10 +187,11 @@ public final class AppSessionStore {
         playerStore.attachScrobbleReporter(scrobbleReporter) { [weak listeningStatsStore] trackURI in
             Task { await listeningStatsStore?.loadTrackStat(for: trackURI) }
         }
-        backendSession.onAuthStateChanged = { [weak scrobbleReporter, weak listeningStatsStore, weak playlistSnapshotStore, weak playerStore] signedIn in
+        backendSession.onAuthStateChanged = { [weak scrobbleReporter, weak listeningStatsStore, weak playlistSnapshotStore, weak cloudSyncStore, weak playerStore] signedIn in
             if signedIn {
                 Task {
                     await scrobbleReporter?.flushPending()
+                    _ = await cloudSyncStore?.pull(fullRefresh: true)
                     if let uri = playerStore?.currentTrack?.uri {
                         await listeningStatsStore?.loadTrackStat(for: uri, force: true)
                     }
@@ -183,6 +199,7 @@ public final class AppSessionStore {
             } else {
                 listeningStatsStore?.clearState()
                 playlistSnapshotStore?.clearState()
+                cloudSyncStore?.clearState()
             }
         }
     }

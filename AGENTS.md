@@ -131,12 +131,12 @@ Neoify/
 │       ├── Package.swift
 │       ├── Sources/NeoifyCore/
 │       │   ├── Auth/                # PKCE 生成器、KeychainStore（支持共享访问组）、AuthManager (actor)
-│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore、ScrobbleReporter、ScrobbleService、PlaylistSnapshotService
+│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore、ScrobbleReporter、ScrobbleService、PlaylistSnapshotService、SyncService、EnhancedLyricsService
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
 │       │   ├── Models/              # DTO 与领域模型（Playlist, Track, AlbumDetail, Artist, PlaybackState, Device）
 │       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, CatalogService, LyricsService (LRCLIB)
 │       │   ├── Theme/               # RGBColor、ArtworkPalette、ArtworkPaletteExtractor（纯 CoreGraphics 封面动态取色）
-│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore, ListeningStatsStore, PlaylistSnapshotStore (@Observable)
+│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore, ListeningStatsStore, PlaylistSnapshotStore, CloudSyncStore (@Observable)
 │       │   └── Widget/              # WidgetPlaybackSnapshot、SharedWidgetSnapshotStore、WidgetPlaybackController、NeoifyDeepLink
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
 ├── backend/                         # TypeScript 自托管后端服务（Docker Compose）
@@ -152,8 +152,8 @@ Neoify/
 │           ├── auth/                # Phase 5A (已完成): 邮箱注册/登录、Sign in with Apple、Refresh 轮换、登出、/me
 │           ├── scrobbles/           # Phase 5B (已完成): 听歌流水批量幂等上报与多维度统计/热力图查询
 │           ├── snapshots/           # Phase 5B (已完成): 歌单内容哈希增量快照、任意两版本 Diff 与 JSON/Markdown 导出
-│           ├── sync/                # Phase 5C (待开发): 跨设备偏好、设备别名、歌单分组与单曲笔记同步
-│           ├── lyrics/              # Phase 5C (待开发): LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
+│           ├── sync/                # Phase 5C (已完成): 跨设备偏好、设备别名、歌单分组与单曲笔记/书签同步
+│           ├── lyrics/              # Phase 5C (已完成): LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
 │           └── ai/                  # Phase 5D (待开发): OpenAI-Compatible AI 建单与曲目背景解读
 └── App/
     ├── Shared/                      # iOS & macOS 共享 SwiftUI 层
@@ -245,7 +245,7 @@ Neoify/
 3. **歌单防丢快照**：
    - 客户端按内容哈希增量上传歌单快照（`POST /v1/playlists/{spotify_id}/snapshots`），后端支持任意两版本 Diff 对比（标出新增、移除或疑似下架曲目）与 JSON/Markdown 导出。
 
-#### Phase 5C：跨设备同步与歌词增强中心
+#### Phase 5C（已完成）：跨设备同步与歌词增强中心
 1. **轻量多端同步**：
    - 基于版本号 / `updated_at` 增量同步外观与交互偏好、常用 Connect 设备自定义别名、歌单置顶/分组，以及单曲个人笔记与时间戳书签。
 2. **歌词增强中心**：

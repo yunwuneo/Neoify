@@ -13,6 +13,9 @@ struct LyricsView: View {
     var stageStyle: StageStyle? = nil
     var accentColor: Color = .green
 
+    @State private var showEnhancementSheet = false
+    @State private var showTrackNotesSheet = false
+
     private var resolvedStyle: StageStyle {
         if let stageStyle { return stageStyle }
         return compact ? .compact : .immersive
@@ -31,6 +34,16 @@ struct LyricsView: View {
         }
         .task(id: playerStore.currentTrack?.uri) {
             await lyricsStore.loadLyrics(for: playerStore.currentTrack)
+        }
+        .sheet(isPresented: $showEnhancementSheet) {
+            if let track = playerStore.currentTrack {
+                LyricsEnhancementSheetView(session: session, track: track)
+            }
+        }
+        .sheet(isPresented: $showTrackNotesSheet) {
+            if let track = playerStore.currentTrack {
+                TrackNotesSheetView(session: session, track: track)
+            }
         }
     }
 
@@ -112,18 +125,19 @@ struct LyricsView: View {
                         && (lyrics.syncedLines.first?.timeMs ?? 0) > 1500
                         && playerStore.isPlaying
                     SyncedLyricsListView(
-                        lines: lyrics.syncedLines,
+                        lyrics: lyrics,
                         activeIndex: activeIndex,
                         showIntroDots: showIntroDots,
                         style: resolvedStyle,
                         accentColor: accentColor,
                         onSelectLine: { line in
                             HapticFeedbackManager.scrubCommit()
-                            playerStore.commitSeek(progressMs: line.timeMs)
+                            playerStore.commitSeek(progressMs: max(0, line.timeMs - lyrics.offsetMs))
                         }
                     )
                 }
-                lyricsFooter(for: track, hint: "LRCLIB 同步歌词 · 点击任意行跳转")
+                let offsetBadge = lyrics.offsetMs == 0 ? "" : " · 偏移 \(lyrics.offsetMs > 0 ? "+\(lyrics.offsetMs)" : "\(lyrics.offsetMs)")ms"
+                lyricsFooter(for: track, hint: "\(lyrics.source == "custom" ? "自定义歌词" : "LRCLIB")\(offsetBadge) · 点击行跳转")
             } else if lyrics.hasPlainLyrics, let plain = lyrics.plainLyrics {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 16) {
@@ -190,12 +204,37 @@ struct LyricsView: View {
     }
 
     private func lyricsFooter(for track: SpotifyTrack, hint: String) -> some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(hint)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
             Spacer()
+            if session.backendSession.isSignedIn {
+                Button {
+                    HapticFeedbackManager.selection()
+                    showTrackNotesSheet = true
+                } label: {
+                    Image(systemName: session.cloudSyncStore.note(for: track.uri) != nil ? "note.text.badge.plus" : "note.text")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+                .help("单曲笔记与时间戳书签")
+
+                Button {
+                    HapticFeedbackManager.selection()
+                    showEnhancementSheet = true
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.caption)
+                        .foregroundStyle((lyricsStore.lyrics?.offsetMs ?? 0) != 0 ? accentColor : .secondary)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+                .help("歌词偏移校准与双语增强")
+            }
             Button {
                 HapticFeedbackManager.selection()
                 Task { await lyricsStore.loadLyrics(for: track, forceReload: true) }
@@ -214,12 +253,14 @@ struct LyricsView: View {
 }
 
 private struct SyncedLyricsListView: View {
-    let lines: [LyricLine]
+    let lyrics: TrackLyrics
     let activeIndex: Int?
     let showIntroDots: Bool
     let style: LyricsView.StageStyle
     let accentColor: Color
     let onSelectLine: (LyricLine) -> Void
+
+    private var lines: [LyricLine] { lyrics.syncedLines }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isUserBrowsing = false
@@ -254,26 +295,38 @@ private struct SyncedLyricsListView: View {
                                 resumeAutoScrollTask?.cancel()
                                 onSelectLine(line)
                             } label: {
-                                Text(line.text)
-                                    .font(lineFont(isActive: isActive))
-                                    .foregroundStyle(lineColor(isActive: isActive, isPast: isPast, distance: distance))
-                                    .multilineTextAlignment(.leading)
-                                    .lineSpacing(style == .desktopStage ? 4 : 2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, horizontalInset)
-                                    .padding(.vertical, verticalPadding)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            .fill(isActive ? accentColor.opacity(0.11) : Color.clear)
-                                    )
-                                    .shadow(
-                                        color: isActive ? accentColor.opacity(0.24) : .clear,
-                                        radius: isActive ? 14 : 0,
-                                        y: 0
-                                    )
-                                    .scaleEffect(isActive ? 1.0 : 0.96, anchor: .leading)
-                                    .blur(radius: blurRadius(isActive: isActive, distance: distance))
-                                    .contentShape(Rectangle())
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(line.text)
+                                        .font(lineFont(isActive: isActive))
+                                        .foregroundStyle(lineColor(isActive: isActive, isPast: isPast, distance: distance))
+                                        .multilineTextAlignment(.leading)
+                                        .lineSpacing(style == .desktopStage ? 4 : 2)
+
+                                    if let translation = lyrics.translation(for: line) {
+                                        let translationColor: Color = isActive
+                                            ? Color.primary.opacity(0.78)
+                                            : Color.secondary.opacity(0.65)
+                                        Text(translation)
+                                            .font(isActive ? .subheadline.weight(.medium) : .caption)
+                                            .foregroundStyle(translationColor)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, horizontalInset)
+                                .padding(.vertical, verticalPadding)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .fill(isActive ? accentColor.opacity(0.11) : Color.clear)
+                                )
+                                .shadow(
+                                    color: isActive ? accentColor.opacity(0.24) : .clear,
+                                    radius: isActive ? 14 : 0,
+                                    y: 0
+                                )
+                                .scaleEffect(isActive ? 1.0 : 0.96, anchor: .leading)
+                                .blur(radius: blurRadius(isActive: isActive, distance: distance))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .id(line.id)

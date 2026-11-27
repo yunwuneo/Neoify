@@ -259,7 +259,7 @@ struct MenuBarPlayerView: View {
             }
 
             if showDevices {
-                DevicePickerView(playerStore: playerStore, accentColor: accentColor)
+                DevicePickerView(playerStore: playerStore, cloudSyncStore: session.cloudSyncStore, accentColor: accentColor)
                     .padding(-12)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }

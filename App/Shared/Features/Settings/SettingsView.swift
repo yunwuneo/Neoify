@@ -200,6 +200,18 @@ struct SettingsView: View {
                 }
                 .disabled(backendSession.isBusy)
 
+                NavigationLink {
+                    CloudSyncHubView(session: session)
+                } label: {
+                    HStack {
+                        Label("跨设备同步中心", systemImage: "icloud.fill")
+                        Spacer()
+                        Text("v\(session.cloudSyncStore.syncState.version)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 LabeledContent("离线听歌待同步队列") {
                     HStack(spacing: 8) {
                         Text("\(session.scrobbleReporter.pendingCount) 条")

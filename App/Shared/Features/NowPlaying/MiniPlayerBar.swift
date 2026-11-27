@@ -286,7 +286,7 @@ struct MiniPlayerBar: View {
                 .neoifyHoverScale(1.1)
                 .help(playerStore.activeDevice?.name ?? "切换播放设备 (⇧⌘D)")
                 .popover(isPresented: $showDevices) {
-                    DevicePickerView(playerStore: playerStore, accentColor: accentColor)
+                    DevicePickerView(playerStore: playerStore, cloudSyncStore: session.cloudSyncStore, accentColor: accentColor)
                         .frame(width: 320)
                 }
 

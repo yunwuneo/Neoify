@@ -7,6 +7,8 @@ import { RemoteAppleIdentityVerifier } from './modules/auth/apple.js';
 import { DrizzleAuthRepository } from './modules/auth/repository.js';
 import { DrizzleScrobbleRepository } from './modules/scrobbles/repository.js';
 import { DrizzleSnapshotRepository } from './modules/snapshots/repository.js';
+import { DrizzleSyncRepository } from './modules/sync/repository.js';
+import { DrizzleLyricsRepository } from './modules/lyrics/repository.js';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -22,6 +24,8 @@ async function bootstrap() {
     authRepository: new DrizzleAuthRepository(database.db),
     scrobbleRepository: new DrizzleScrobbleRepository(database.db),
     snapshotRepository: new DrizzleSnapshotRepository(database.db),
+    syncRepository: new DrizzleSyncRepository(database.db),
+    lyricsRepository: new DrizzleLyricsRepository(database.db),
     appleVerifier: new RemoteAppleIdentityVerifier(config.appleAllowedAudiences),
   });
 

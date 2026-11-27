@@ -20,6 +20,11 @@ public struct TrackLyrics: Sendable, Equatable {
     public let instrumental: Bool
     public let syncedLines: [LyricLine]
     public let plainLyrics: String?
+    public let offsetMs: Int
+    public let bilingualLines: [LyricLine]
+    public let bilingualPlainLyrics: String?
+    public let source: String
+    public let hasUserOverride: Bool
 
     public var hasSyncedLyrics: Bool {
         !syncedLines.isEmpty
@@ -30,6 +35,10 @@ public struct TrackLyrics: Sendable, Equatable {
         return !plainLyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    public var hasBilingualLyrics: Bool {
+        !bilingualLines.isEmpty || !(bilingualPlainLyrics?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
     public init(
         trackName: String,
         artistName: String,
@@ -37,7 +46,12 @@ public struct TrackLyrics: Sendable, Equatable {
         durationSeconds: Double? = nil,
         instrumental: Bool = false,
         syncedLines: [LyricLine] = [],
-        plainLyrics: String? = nil
+        plainLyrics: String? = nil,
+        offsetMs: Int = 0,
+        bilingualLines: [LyricLine] = [],
+        bilingualPlainLyrics: String? = nil,
+        source: String = "lrclib",
+        hasUserOverride: Bool = false
     ) {
         self.trackName = trackName
         self.artistName = artistName
@@ -46,18 +60,41 @@ public struct TrackLyrics: Sendable, Equatable {
         self.instrumental = instrumental
         self.syncedLines = syncedLines
         self.plainLyrics = plainLyrics
+        self.offsetMs = offsetMs
+        self.bilingualLines = bilingualLines
+        self.bilingualPlainLyrics = bilingualPlainLyrics
+        self.source = source
+        self.hasUserOverride = hasUserOverride
     }
 
-    /// Returns the index of the lyric line active at `progressMs`, or `nil` if before the first line.
+    public func withOffsetMs(_ newOffsetMs: Int) -> TrackLyrics {
+        TrackLyrics(
+            trackName: trackName,
+            artistName: artistName,
+            albumName: albumName,
+            durationSeconds: durationSeconds,
+            instrumental: instrumental,
+            syncedLines: syncedLines,
+            plainLyrics: plainLyrics,
+            offsetMs: newOffsetMs,
+            bilingualLines: bilingualLines,
+            bilingualPlainLyrics: bilingualPlainLyrics,
+            source: source,
+            hasUserOverride: true
+        )
+    }
+
+    /// Returns the index of the lyric line active at `progressMs` (applying user `offsetMs` calibration).
     public func activeLineIndex(at progressMs: Int) -> Int? {
         guard !syncedLines.isEmpty else { return nil }
+        let adjustedProgress = progressMs + offsetMs
         var low = 0
         var high = syncedLines.count - 1
         var result: Int?
 
         while low <= high {
             let mid = (low + high) / 2
-            if syncedLines[mid].timeMs <= progressMs {
+            if syncedLines[mid].timeMs <= adjustedProgress {
                 result = mid
                 low = mid + 1
             } else {
@@ -65,6 +102,21 @@ public struct TrackLyrics: Sendable, Equatable {
             }
         }
         return result
+    }
+
+    /// Finds the closest bilingual translation line matching `line.timeMs` within ±800ms.
+    public func translation(for line: LyricLine) -> String? {
+        guard !bilingualLines.isEmpty else { return nil }
+        var bestMatch: LyricLine?
+        var bestDistance = Int.max
+        for candidate in bilingualLines {
+            let dist = abs(candidate.timeMs - line.timeMs)
+            if dist <= 800 && dist < bestDistance {
+                bestDistance = dist
+                bestMatch = candidate
+            }
+        }
+        return bestMatch?.text
     }
 }
 

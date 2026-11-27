@@ -21,14 +21,33 @@ import {
 } from './modules/snapshots/repository.js';
 import { createSnapshotRoutes } from './modules/snapshots/routes.js';
 import { SnapshotService } from './modules/snapshots/service.js';
+import {
+  InMemorySyncRepository,
+  type SyncRepository,
+} from './modules/sync/repository.js';
+import { createSyncRoutes } from './modules/sync/routes.js';
+import { SyncService } from './modules/sync/service.js';
+import {
+  RemoteLrclibFetcher,
+  type LrclibFetcher,
+} from './modules/lyrics/lrclib.js';
+import {
+  InMemoryLyricsRepository,
+  type LyricsRepository,
+} from './modules/lyrics/repository.js';
+import { createLyricsRoutes } from './modules/lyrics/routes.js';
+import { LyricsCenterService } from './modules/lyrics/service.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export interface CreateAppDependencies {
   config: AppConfig;
   authRepository: AuthRepository;
   scrobbleRepository?: ScrobbleRepository;
   snapshotRepository?: SnapshotRepository;
+  syncRepository?: SyncRepository;
+  lyricsRepository?: LyricsRepository;
+  lrclibFetcher?: LrclibFetcher;
   appleVerifier: AppleIdentityVerifier;
   enableLogger?: boolean;
   now?: () => Date;
@@ -100,6 +119,19 @@ export function createApp(deps: CreateAppDependencies) {
     deps.snapshotRepository ?? new InMemorySnapshotRepository()
   );
   app.route('/v1/playlists', createSnapshotRoutes(snapshotService, tokenService));
+
+  const syncService = new SyncService(
+    deps.syncRepository ?? new InMemorySyncRepository(),
+    deps.now
+  );
+  app.route('/v1/sync', createSyncRoutes(syncService, tokenService));
+
+  const lyricsService = new LyricsCenterService(
+    deps.lyricsRepository ?? new InMemoryLyricsRepository(),
+    deps.lrclibFetcher ?? new RemoteLrclibFetcher(),
+    deps.now
+  );
+  app.route('/v1/lyrics', createLyricsRoutes(lyricsService, tokenService));
 
   app.notFound((c) => {
     return c.json(

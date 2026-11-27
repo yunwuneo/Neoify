@@ -62,3 +62,13 @@ npm test
 | `GET` | `/v1/playlists/:spotifyId/snapshots/diff` | Bearer JWT | 任意两版本 Diff（`?from=<id>&to=<id>`，含新增/移除/疑似下架曲目） |
 | `GET` | `/v1/playlists/:spotifyId/snapshots/:snapshotId` | Bearer JWT | 获取指定快照完整曲目明细 |
 | `GET` | `/v1/playlists/:spotifyId/snapshots/:snapshotId/export` | Bearer JWT | 导出快照（`?format=json\|markdown`） |
+
+### Phase 5C：跨设备同步与歌词增强中心
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/v1/sync/state` | Bearer JWT | 拉取跨设备同步状态（偏好、设备别名、置顶歌单/分组、单曲笔记，支持 `sinceVersion` 增量判断） |
+| `PUT` | `/v1/sync/state` | Bearer JWT | 乐观版本锁更新同步状态（冲突返回 `409 SYNC_VERSION_CONFLICT`） |
+| `GET` / `PUT` / `DELETE` | `/v1/sync/notes` | Bearer JWT | 单曲个人笔记与时间戳书签读写删 |
+| `GET` | `/v1/lyrics` | Bearer JWT | 后端 LRCLIB 缓存聚合 + 合并用户 `offset_ms`、自定义/双语歌词 |
+| `PUT` / `DELETE` | `/v1/lyrics/override` | Bearer JWT | 保存或重置用户单曲时间轴偏移、自定义歌词与双语歌词 |

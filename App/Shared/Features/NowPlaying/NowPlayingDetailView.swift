@@ -122,7 +122,7 @@ struct NowPlayingDetailView: View {
         }
         #endif
         .sheet(isPresented: $showDevicesSheet) {
-            DevicePickerView(playerStore: playerStore, accentColor: accentColor)
+            DevicePickerView(playerStore: playerStore, cloudSyncStore: session.cloudSyncStore, accentColor: accentColor)
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 #if os(macOS)
@@ -520,7 +520,7 @@ struct NowPlayingDetailView: View {
                     }
                 case .devices:
                     ScrollView(showsIndicators: false) {
-                        DevicePickerView(playerStore: playerStore, accentColor: accentColor)
+                        DevicePickerView(playerStore: playerStore, cloudSyncStore: session.cloudSyncStore, accentColor: accentColor)
                             .padding(.top, 8)
                     }
                 }
