@@ -35,6 +35,8 @@
 	</array>
 	<key>NEOIFY_APP_GROUP_ID</key>
 	<string>$(APP_GROUP_ID)</string>
+	<key>NEOIFY_BACKEND_DEFAULT_URL</key>
+	<string>$(NEOIFY_BACKEND_DEFAULT_URL)</string>
 	<key>SPOTIFY_DEFAULT_CLIENT_ID</key>
 	<string>$(SPOTIFY_DEFAULT_CLIENT_ID)</string>
 	<key>UILaunchScreen</key>

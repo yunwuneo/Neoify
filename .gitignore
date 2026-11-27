@@ -35,3 +35,8 @@ Local.xcconfig
 .env
 .env.*
 !.env.example
+
+# Backend (Node.js / TypeScript)
+backend/node_modules/
+backend/dist/
+backend/.vitest/

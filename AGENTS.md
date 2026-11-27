@@ -131,7 +131,7 @@ Neoify/
 │       ├── Package.swift
 │       ├── Sources/NeoifyCore/
 │       │   ├── Auth/                # PKCE 生成器、KeychainStore（支持共享访问组）、AuthManager (actor)
-│       │   ├── Backend/             # [规划中] BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、ScrobbleReporter
+│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore（Phase 5B+ 追加 ScrobbleReporter）
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
 │       │   ├── Models/              # DTO 与领域模型（Playlist, Track, AlbumDetail, Artist, PlaybackState, Device）
 │       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, CatalogService, LyricsService (LRCLIB)
@@ -139,20 +139,22 @@ Neoify/
 │       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore (@Observable)
 │       │   └── Widget/              # WidgetPlaybackSnapshot、SharedWidgetSnapshotStore、WidgetPlaybackController、NeoifyDeepLink
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
-├── backend/                         # [规划中] TypeScript 自托管后端服务（Docker Compose）
+├── backend/                         # TypeScript 自托管后端服务（Docker Compose）
 │   ├── docker-compose.yml           # api + postgres + 可选 caddy (HTTPS) 编排
 │   ├── Dockerfile                   # 多阶段 Node.js 22 LTS 镜像构建
+│   ├── Caddyfile                    # 可选 Caddy 自动 HTTPS 反向代理配置
 │   ├── .env.example                 # 环境变量模板（含 JWT、DB、Apple Bundle ID、OpenAI-Compatible AI 配置）
+│   ├── drizzle/                     # PostgreSQL SQL 迁移文件
 │   └── src/
-│       ├── db/                      # PostgreSQL 连接、Drizzle Schema 与迁移文件
+│       ├── db/                      # PostgreSQL 连接、Drizzle Schema 与迁移入口
 │       ├── middleware/              # Bearer JWT 鉴权、限流与统一错误处理
 │       └── modules/
-│           ├── auth/                # Phase 5A: 邮箱注册/登录、Sign in with Apple、Refresh、登出、/me
-│           ├── scrobbles/           # Phase 5B: 听歌流水批量上报与多维度统计查询
-│           ├── snapshots/           # Phase 5B: 歌单内容哈希快照与版本 Diff
-│           ├── sync/                # Phase 5C: 跨设备偏好、设备别名、歌单分组与单曲笔记同步
-│           ├── lyrics/              # Phase 5C: LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
-│           └── ai/                  # Phase 5D: OpenAI-Compatible AI 建单与曲目背景解读
+│           ├── auth/                # Phase 5A (已完成): 邮箱注册/登录、Sign in with Apple、Refresh 轮换、登出、/me
+│           ├── scrobbles/           # Phase 5B (待开发): 听歌流水批量上报与多维度统计查询
+│           ├── snapshots/           # Phase 5B (待开发): 歌单内容哈希快照与版本 Diff
+│           ├── sync/                # Phase 5C (待开发): 跨设备偏好、设备别名、歌单分组与单曲笔记同步
+│           ├── lyrics/              # Phase 5C (待开发): LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
+│           └── ai/                  # Phase 5D (待开发): OpenAI-Compatible AI 建单与曲目背景解读
 └── App/
     ├── Shared/                      # iOS & macOS 共享 SwiftUI 层
     │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup、macOS MenuBarExtra、快捷键菜单、WidgetCenter 刷新与 Deep Link）
@@ -222,11 +224,11 @@ Neoify/
 4. **Liquid Glass 细节精修与微交互**：
    - 统一封装 `GlassEffectContainer` 光学融合控制组、`neoifyGlassCard` / `neoifyGlassPill` / `neoifyGlassCircle` 材质原语与 `PlayingEqualizerView` 动态音阶指示器，搭配封面播放缩放光晕、SF Symbols 替换/弹跳动效、数字过渡动画与 macOS 悬停微反馈。
 
-### 第五阶段（规划中，暂未开工：Neoify 自托管后端与账号体系）
+### 第五阶段（进行中：Neoify 自托管后端与账号体系）
 > [!NOTE]
-> 本阶段处于架构规划冻结状态，**待其他进行中阶段完成后按 5A → 5B → 5C → 5D 顺序推进**。后端作为客户端的可选增强层，严禁托管用户 Spotify Token 或中转 Spotify 播放控制流量。
+> 本阶段按 **5A → 5B → 5C → 5D** 顺序分步推进验收。后端作为客户端的可选增强层，严禁托管用户 Spotify Token 或中转 Spotify 播放控制流量。
 
-#### Phase 5A：后端底座、Docker Compose 与 Neoify 账号体系
+#### Phase 5A（已完成）：后端底座、Docker Compose 与 Neoify 账号体系
 1. **自托管服务端脚手架（`backend/`）**：
    - 基于 Node.js 22 LTS + TypeScript + Hono + PostgreSQL 17 + Drizzle ORM 搭建单体 REST 服务，提供 `Dockerfile`、`docker-compose.yml`（`api` + `postgres` + 可选 `caddy` HTTPS profile）与 `.env.example`。
 2. **账号与认证闭环**：

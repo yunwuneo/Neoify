@@ -4,6 +4,8 @@ import Security
 public enum KeychainKey: String, Sendable {
     case authTokens = "neoify.auth.tokens"
     case userClientID = "neoify.config.user_client_id"
+    case backendTokens = "neoify.backend.tokens"
+    case backendBaseURL = "neoify.backend.base_url"
 }
 
 public protocol KeychainStoring: Sendable {

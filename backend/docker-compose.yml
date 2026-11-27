@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neoify}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neoify_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-neoify}
+    volumes:
+      - neoify_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neoify} -d ${POSTGRES_DB:-neoify}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-8787}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-neoify}:${POSTGRES_PASSWORD:-neoify_dev_password}@postgres:5432/${POSTGRES_DB:-neoify}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_ISSUER: ${JWT_ISSUER:-neoify-backend}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-neoify-client}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+      APPLE_ALLOWED_AUDIENCES: ${APPLE_ALLOWED_AUDIENCES:-com.neo.neoify.ios,com.neo.neoify.macos}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      AUTH_RATE_LIMIT_WINDOW_MS: ${AUTH_RATE_LIMIT_WINDOW_MS:-60000}
+      AUTH_RATE_LIMIT_MAX_REQUESTS: ${AUTH_RATE_LIMIT_MAX_REQUESTS:-30}
+    ports:
+      - "${PORT:-8787}:${PORT:-8787}"
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      CADDY_DOMAIN: ${CADDY_DOMAIN:?CADDY_DOMAIN is required when using the https profile}
+      API_PORT: ${PORT:-8787}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - neoify_caddy_data:/data
+      - neoify_caddy_config:/config
+
+volumes:
+  neoify_pgdata:
+  neoify_caddy_data:
+  neoify_caddy_config:

@@ -45,6 +45,7 @@ public final class AppSessionStore {
     public let lyricsStore: LyricsStore
     public let catalogStore: CatalogStore
     public let artworkPaletteStore: ArtworkPaletteStore
+    public let backendSession: BackendSessionStore
 
     private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
@@ -96,6 +97,10 @@ public final class AppSessionStore {
                 httpClient: httpClient,
                 widgetSnapshotStore: widgetSnapshotStore
             ),
+            backendSession: BackendSessionStore(
+                keychain: keychain,
+                httpClient: httpClient
+            ),
             clock: clock
         )
     }
@@ -110,6 +115,7 @@ public final class AppSessionStore {
         lyricsStore: LyricsStore? = nil,
         catalogStore: CatalogStore? = nil,
         artworkPaletteStore: ArtworkPaletteStore? = nil,
+        backendSession: BackendSessionStore? = nil,
         clock: any NeoifyClock = SystemNeoifyClock()
     ) {
         self.authManager = authManager
@@ -125,6 +131,7 @@ public final class AppSessionStore {
             searchService: fallbackSearchService
         )
         self.artworkPaletteStore = artworkPaletteStore ?? ArtworkPaletteStore()
+        self.backendSession = backendSession ?? BackendSessionStore()
         self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,
@@ -146,6 +153,10 @@ public final class AppSessionStore {
         errorMessage = nil
 
         await authManager.migrateCredentialsToSharedGroupIfNeeded()
+
+        Task { [backendSession] in
+            await backendSession.bootstrap()
+        }
 
         do {
             clientIDStatus = try await authManager.resolvedClientID()
