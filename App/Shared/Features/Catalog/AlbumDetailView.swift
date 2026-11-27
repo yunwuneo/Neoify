@@ -5,12 +5,22 @@ struct AlbumDetailView: View {
     let session: AppSessionStore
     let album: SpotifyAlbum
 
+    @AppStorage(NeoifyPreferencesKey.dynamicAmbientEnabled) private var dynamicAmbientEnabled = true
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.neoifyNavigate) private var navigate
     @State private var trackForAddToPlaylist: SpotifyTrack?
 
     private var catalogStore: CatalogStore { session.catalogStore }
     private var libraryStore: LibraryStore { session.libraryStore }
     private var playerStore: PlayerStore { session.playerStore }
+
+    private var palette: ArtworkPalette {
+        session.artworkPaletteStore.palette(for: resolvedAlbum.artworkURL)
+    }
+
+    private var accentColor: Color {
+        palette.resolvedAccentColor(for: colorScheme, dynamicEnabled: dynamicAmbientEnabled)
+    }
 
     private var albumID: String {
         album.navigableID ?? ""
@@ -66,95 +76,193 @@ struct AlbumDetailView: View {
         return "\(max(1, totalMinutes)) 分钟"
     }
 
+    private var metadataItems: [String] {
+        var items: [String] = []
+        if let year = resolvedAlbum.releaseYear {
+            items.append(year)
+        }
+        if let trackCount = resolvedAlbum.totalTracks ?? (tracks.isEmpty ? nil : tracks.count) {
+            items.append("\(trackCount) 首")
+        }
+        if let duration = totalDurationText {
+            items.append(duration)
+        }
+        return items
+    }
+
     var body: some View {
         List {
-            Section {
-                albumHeader
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
-                    .listRowBackground(Color.clear)
+            EditorialHeroHeader(
+                palette: palette,
+                badge: resolvedAlbum.localizedAlbumType ?? "专辑",
+                title: resolvedAlbum.name,
+                description: nil,
+                metadataItems: metadataItems
+            ) {
+                ArtworkView(url: resolvedAlbum.artworkURL, cornerRadius: 18, placeholderSymbol: "square.stack")
+            } subtitle: {
+                if let artists = resolvedAlbum.artists, !artists.isEmpty {
+                    artistLinksRow(artists: artists)
+                }
+            } actions: {
+                if let albumURI {
+                    GlassEffectContainer(spacing: 10) {
+                        HStack(spacing: 10) {
+                            HeroPrimaryActionButton(
+                                title: "播放",
+                                systemImage: "play.fill",
+                                accentColor: accentColor
+                            ) {
+                                Task { await playerStore.playContext(contextURI: albumURI) }
+                            }
+
+                            HeroSecondaryActionButton(
+                                title: "随机",
+                                systemImage: "shuffle",
+                                accentColor: accentColor
+                            ) {
+                                HapticFeedbackManager.selection()
+                                Task { await playerStore.playContextShuffled(contextURI: albumURI) }
+                            }
+
+                            Button {
+                                HapticFeedbackManager.favorite(willSave: !isAlbumSaved)
+                                Task {
+                                    await session.toggleLibraryItemFavorite(
+                                        uri: albumURI,
+                                        displayName: resolvedAlbum.name
+                                    )
+                                }
+                            } label: {
+                                Image(systemName: isAlbumSaved ? "heart.fill" : "heart")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(isAlbumSaved ? accentColor : .primary)
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .frame(width: 42, height: 42)
+                            }
+                            .buttonStyle(NeoifyPressScaleButtonStyle())
+                            .neoifyGlassCircle(tint: isAlbumSaved ? accentColor.opacity(0.20) : nil, interactive: true)
+                            .neoifyHoverScale(1.06)
+                            .help(isAlbumSaved ? "取消收藏专辑" : "收藏专辑")
+                        }
+                    }
+                }
             }
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
 
             if isLoading && tracks.isEmpty {
-                Section {
-                    HStack {
-                        Spacer()
-                        ProgressView("正在加载专辑曲目…")
-                        Spacer()
-                    }
-                    .padding(.vertical, 24)
+                HStack {
+                    Spacer()
+                    ProgressView("正在加载专辑曲目…")
+                        .tint(accentColor)
+                    Spacer()
                 }
+                .padding(.vertical, 36)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             } else if let loadError, tracks.isEmpty {
-                Section {
-                    VStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.title2)
-                            .foregroundStyle(.orange)
-                        Text("专辑加载失败")
-                            .font(.headline)
-                        Text(loadError)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Button {
-                            Task { await loadAlbumAndSyncSaved(forceReload: true) }
-                        } label: {
-                            Label("重试", systemImage: "arrow.clockwise")
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                }
-            } else if tracks.isEmpty {
-                Section("曲目列表") {
-                    Text("该专辑暂无可展示曲目")
-                        .font(.callout)
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.title2)
+                        .foregroundStyle(.orange)
+                    Text("专辑加载失败")
+                        .font(.headline)
+                    Text(loadError)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        HapticFeedbackManager.selection()
+                        Task { await loadAlbumAndSyncSaved(forceReload: true) }
+                    } label: {
+                        Label("重试", systemImage: "arrow.clockwise")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(NeoifyPressScaleButtonStyle())
+                    .neoifyGlassPill(interactive: true)
                 }
+                .padding(20)
+                .frame(maxWidth: .infinity)
+                .neoifyGlassCard(cornerRadius: 20)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            } else if tracks.isEmpty {
+                Text("该专辑暂无可展示曲目")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             } else if !discNumbers.isEmpty {
                 ForEach(discNumbers, id: \.self) { disc in
-                    Section("第 \(disc) 碟") {
+                    Section {
                         let discTracks = tracks.filter { ($0.discNumber ?? 1) == disc }
                         ForEach(Array(discTracks.enumerated()), id: \.element.stableID) { index, track in
                             trackRow(track: track, fallbackNumber: index + 1)
+                                .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
                         }
+                    } header: {
+                        Label("第 \(disc) 碟", systemImage: "opticaldisc")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 8)
                     }
                 }
             } else {
-                Section("曲目列表（\(tracks.count)）") {
-                    ForEach(Array(tracks.enumerated()), id: \.element.stableID) { index, track in
-                        trackRow(track: track, fallbackNumber: index + 1)
-                            .onAppear {
-                                if index >= tracks.count - 5 && hasMore {
-                                    Task { await loadMoreAndSyncSaved() }
-                                }
+                ForEach(Array(tracks.enumerated()), id: \.element.stableID) { index, track in
+                    trackRow(track: track, fallbackNumber: index + 1)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .onAppear {
+                            if index >= tracks.count - 5 && hasMore {
+                                Task { await loadMoreAndSyncSaved() }
                             }
-                    }
+                        }
+                }
 
-                    if hasMore {
-                        loadMoreRow
-                    }
+                if hasMore {
+                    loadMoreRow
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                 }
             }
 
             if let footerInfo = metadataFooterText, !footerInfo.isEmpty {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(footerInfo, id: \.self) { line in
-                            Text(line)
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
+                VStack(alignment: .leading, spacing: 4) {
+                    Divider()
+                        .opacity(0.4)
+                        .padding(.bottom, 8)
+                    ForEach(footerInfo, id: \.self) { line in
+                        Text(line)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
                     }
-                    .padding(.vertical, 4)
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .navigationTitle(resolvedAlbum.name)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #endif
         .refreshable {
             await loadAlbumAndSyncSaved(forceReload: true)
@@ -162,119 +270,39 @@ struct AlbumDetailView: View {
         .task(id: albumID) {
             await loadAlbumAndSyncSaved(forceReload: false)
         }
+        .trackArtworkPalette(url: resolvedAlbum.artworkURL, store: session.artworkPaletteStore)
         .sheet(item: $trackForAddToPlaylist) { track in
             AddToPlaylistSheet(session: session, track: track)
         }
     }
 
-    private var albumHeader: some View {
-        HStack(alignment: .top, spacing: 16) {
-            ArtworkView(url: resolvedAlbum.artworkURL, cornerRadius: 14, placeholderSymbol: "square.stack")
-                .frame(width: 112, height: 112)
-                .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
-
-            VStack(alignment: .leading, spacing: 8) {
-                if let typeLabel = resolvedAlbum.localizedAlbumType {
-                    Text(typeLabel)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(.secondary.opacity(0.14), in: Capsule())
-                }
-
-                Text(resolvedAlbum.name)
-                    .font(.title3.bold())
-                    .lineLimit(2)
-
-                if let artists = resolvedAlbum.artists, !artists.isEmpty {
-                    artistLinksRow(artists: artists)
-                }
-
-                HStack(spacing: 6) {
-                    if let year = resolvedAlbum.releaseYear {
-                        Text(year)
-                    }
-                    if let trackCount = resolvedAlbum.totalTracks ?? (tracks.isEmpty ? nil : tracks.count) {
-                        if resolvedAlbum.releaseYear != nil { Text("·") }
-                        Text("\(trackCount) 首")
-                    }
-                    if let duration = totalDurationText {
-                        Text("·")
-                        Text(duration)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                HStack(spacing: 10) {
-                    if let albumURI {
-                        Button {
-                            ClipboardHelper.triggerSelectionHaptic()
-                            Task {
-                                await playerStore.playContext(contextURI: albumURI)
-                            }
-                        } label: {
-                            Label("播放专辑", systemImage: "play.fill")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.green)
-                        .controlSize(.small)
-
-                        Button {
-                            ClipboardHelper.triggerSelectionHaptic()
-                            Task {
-                                await session.toggleLibraryItemFavorite(
-                                    uri: albumURI,
-                                    displayName: resolvedAlbum.name
-                                )
-                            }
-                        } label: {
-                            Label(
-                                isAlbumSaved ? "已收藏" : "收藏",
-                                systemImage: isAlbumSaved ? "heart.fill" : "heart"
-                            )
-                            .font(.subheadline.weight(.medium))
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(isAlbumSaved ? .green : .secondary)
-                        .controlSize(.small)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
     @ViewBuilder
     private func artistLinksRow(artists: [SpotifyArtist]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Array(artists.enumerated()), id: \.element.stableID) { index, artist in
-                    if index > 0 {
-                        Text("·")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                    if artist.navigableID != nil, let navigate {
-                        Button {
-                            navigate(.artist(artist))
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text(artist.name)
-                                    .font(.subheadline.weight(.medium))
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(.green)
+        HStack(spacing: 6) {
+            ForEach(Array(artists.enumerated()), id: \.element.stableID) { index, artist in
+                if index > 0 {
+                    Text("·")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                if artist.navigableID != nil, let navigate {
+                    Button {
+                        HapticFeedbackManager.selection()
+                        navigate(.artist(artist))
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(artist.name)
+                                .font(.subheadline.weight(.semibold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .bold))
                         }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text(artist.name)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
+                        .foregroundStyle(accentColor)
                     }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(artist.name)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -285,69 +313,30 @@ struct AlbumDetailView: View {
         let isSaved = libraryStore.isSaved(uri: track.uri)
         let number = track.trackNumber ?? fallbackNumber
 
-        return HStack(spacing: 12) {
-            Text("\(number)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(isCurrent ? .green : .secondary)
-                .frame(width: 24, alignment: .trailing)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(track.name)
-                        .font(.subheadline.weight(isCurrent ? .semibold : .regular))
-                        .foregroundStyle(isCurrent ? .green : .primary)
-                        .lineLimit(1)
-
-                    if track.explicit == true {
-                        Text("E")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(.secondary.opacity(0.18), in: RoundedRectangle(cornerRadius: 3))
-                    }
-                }
-
-                Text(track.artistNames)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            Button {
-                ClipboardHelper.triggerSelectionHaptic()
+        return TrackRowView(
+            track: track,
+            leadingStyle: .index(number),
+            isCurrent: isCurrent,
+            isPlaying: playerStore.isPlaying,
+            isSaved: isSaved,
+            accentColor: accentColor,
+            onTap: {
+                playTrack(track)
+            },
+            onToggleFavorite: {
                 Task { await session.toggleTrackFavorite(uri: track.uri) }
-            } label: {
-                Image(systemName: isSaved ? "heart.fill" : "heart")
-                    .font(.subheadline)
-                    .foregroundStyle(isSaved ? .green : .secondary)
             }
-            .buttonStyle(.plain)
-
-            Text(PlaybackTimeFormatter.format(milliseconds: track.effectiveDurationMs))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing)
-
-            Menu {
-                trackActionButtons(for: track, isSaved: isSaved)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-            }
-            .buttonStyle(.plain)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            ClipboardHelper.triggerSelectionHaptic()
-            playTrack(track)
-        }
-        .contextMenu {
+        ) {
             trackActionButtons(for: track, isSaved: isSaved)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                HapticFeedbackManager.selection()
+                Task { await session.addTrackToQueue(track) }
+            } label: {
+                Label("待播队列", systemImage: "text.badge.plus")
+            }
+            .tint(accentColor)
         }
     }
 
@@ -385,15 +374,20 @@ struct AlbumDetailView: View {
             Spacer()
             if isLoading {
                 ProgressView()
+                    .tint(accentColor)
             } else {
                 Button("加载更多曲目") {
                     Task { await loadMoreAndSyncSaved() }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .neoifyGlassPill(interactive: true)
             }
             Spacer()
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
     }
 
     private var metadataFooterText: [String]? {

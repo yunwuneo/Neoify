@@ -4,6 +4,8 @@ import SwiftUI
 struct LikedSongsDetailView: View {
     let session: AppSessionStore
 
+    @AppStorage(NeoifyPreferencesKey.dynamicAmbientEnabled) private var dynamicAmbientEnabled = true
+    @Environment(\.colorScheme) private var colorScheme
     @State private var trackForAddToPlaylist: SpotifyTrack?
 
     private var libraryStore: LibraryStore { session.libraryStore }
@@ -17,59 +19,143 @@ struct LikedSongsDetailView: View {
         entries.map(\.track.uri)
     }
 
+    private static let likedSongsPalette = ArtworkPalette(
+        dominant: NeoifyCore.RGBColor(red: 0.34, green: 0.28, blue: 0.88),
+        secondary: NeoifyCore.RGBColor(red: 0.16, green: 0.68, blue: 0.72),
+        accent: NeoifyCore.RGBColor(red: 0.54, green: 0.48, blue: 0.98),
+        ambientBase: NeoifyCore.RGBColor(red: 0.10, green: 0.08, blue: 0.22)
+    )
+
+    private var accentColor: Color {
+        Self.likedSongsPalette.resolvedAccentColor(for: colorScheme, dynamicEnabled: dynamicAmbientEnabled)
+    }
+
     var body: some View {
         List {
-            Section {
-                headerView
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 16, trailing: 16))
-                    .listRowBackground(Color.clear)
-            }
+            EditorialHeroHeader(
+                palette: Self.likedSongsPalette,
+                badge: "个人收藏",
+                title: "我点赞的歌曲",
+                description: nil,
+                metadataItems: ["\(libraryStore.savedTracksTotal ?? entries.count) 首已收藏曲目"]
+            ) {
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color.indigo,
+                            Color.purple.opacity(0.88),
+                            Color.teal.opacity(0.80)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 64, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(.white.opacity(0.22), lineWidth: 0.75)
+                )
+            } subtitle: {
+                EmptyView()
+            } actions: {
+                GlassEffectContainer(spacing: 12) {
+                    HStack(spacing: 12) {
+                        HeroPrimaryActionButton(
+                            title: "播放",
+                            systemImage: "play.fill",
+                            accentColor: accentColor,
+                            isDisabled: entries.isEmpty
+                        ) {
+                            Task { await playerStore.playTracks(uris: allLoadedURIs) }
+                        }
 
-            Section {
-                if libraryStore.isLoadingSavedTracks && entries.isEmpty {
-                    HStack {
-                        Spacer()
-                        ProgressView("正在加载我点赞的歌曲…")
-                        Spacer()
+                        HeroSecondaryActionButton(
+                            title: "随机播放",
+                            systemImage: "shuffle",
+                            accentColor: accentColor,
+                            isDisabled: entries.isEmpty
+                        ) {
+                            HapticFeedbackManager.selection()
+                            Task { await playerStore.playTracks(uris: allLoadedURIs.shuffled()) }
+                        }
                     }
-                    .padding(.vertical, 24)
-                } else if entries.isEmpty {
+                }
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+
+            if libraryStore.isLoadingSavedTracks && entries.isEmpty {
+                HStack {
+                    Spacer()
+                    ProgressView("正在加载我点赞的歌曲…")
+                        .tint(accentColor)
+                    Spacer()
+                }
+                .padding(.vertical, 36)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            } else if entries.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "heart")
+                        .font(.title)
+                        .foregroundStyle(.secondary)
                     Text("你还没有点赞的歌曲")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        trackRow(track: entry.track, index: index)
-                            .onAppear {
-                                Task {
-                                    await libraryStore.loadMoreSavedTracksIfNeeded(currentIndex: index)
-                                }
-                            }
-                    }
-
-                    if libraryStore.hasMoreSavedTracks {
-                        HStack {
-                            Spacer()
-                            if libraryStore.isLoadingSavedTracks {
-                                ProgressView()
-                            } else {
-                                Button("加载更多") {
-                                    Task { await libraryStore.loadSavedTracks(reset: false) }
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            Spacer()
-                        }
-                        .padding(.vertical, 8)
-                    }
                 }
-            } header: {
-                Text("已加载 \(entries.count) 首" + (libraryStore.savedTracksTotal.map { " / 共 \($0) 首" } ?? ""))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 36)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            } else {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    trackRow(track: entry.track, index: index)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .onAppear {
+                            Task {
+                                await libraryStore.loadMoreSavedTracksIfNeeded(currentIndex: index)
+                            }
+                        }
+                }
+
+                if libraryStore.hasMoreSavedTracks {
+                    HStack {
+                        Spacer()
+                        if libraryStore.isLoadingSavedTracks {
+                            ProgressView()
+                                .tint(accentColor)
+                        } else {
+                            Button("加载更多") {
+                                Task { await libraryStore.loadSavedTracks(reset: false) }
+                            }
+                            .buttonStyle(NeoifyPressScaleButtonStyle())
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .neoifyGlassPill(interactive: true)
+                        }
+                        Spacer()
+                    }
+                    .padding(.vertical, 14)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
             }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .navigationTitle("我点赞的歌曲")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        #else
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #endif
         .refreshable {
             await libraryStore.loadSavedTracks(reset: true)
@@ -84,115 +170,36 @@ struct LikedSongsDetailView: View {
         }
     }
 
-    private var headerView: some View {
-        HStack(spacing: 16) {
-            ZStack {
-                LinearGradient(
-                    colors: [
-                        Color.indigo,
-                        Color.purple.opacity(0.85),
-                        Color.teal.opacity(0.75)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 42, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 108, height: 108)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .shadow(color: .indigo.opacity(0.28), radius: 12, y: 6)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("我点赞的歌曲")
-                    .font(.title2.bold())
-
-                Text("\(libraryStore.savedTracksTotal ?? entries.count) 首已收藏曲目")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Button {
-                    ClipboardHelper.triggerSelectionHaptic()
-                    Task {
-                        await playerStore.playTracks(uris: allLoadedURIs)
-                    }
-                } label: {
-                    Label("播放全部", systemImage: "play.fill")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.green)
-                .controlSize(.small)
-                .disabled(entries.isEmpty)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
     private func trackRow(track: SpotifyTrack, index: Int) -> some View {
         let isCurrent = playerStore.currentTrack?.uri == track.uri
         let isSaved = libraryStore.isSaved(uri: track.uri)
 
-        return HStack(spacing: 12) {
-            Text("\(index + 1)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(isCurrent ? .green : .secondary)
-                .frame(width: 24, alignment: .trailing)
-
-            ArtworkView(url: track.artworkURL, cornerRadius: 6)
-                .frame(width: 40, height: 40)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.name)
-                    .font(.subheadline.weight(isCurrent ? .semibold : .regular))
-                    .foregroundStyle(isCurrent ? .green : .primary)
-                    .lineLimit(1)
-                Text(track.artistNames)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            Button {
-                ClipboardHelper.triggerSelectionHaptic()
+        return TrackRowView(
+            track: track,
+            leadingStyle: .indexAndArtwork(index + 1),
+            isCurrent: isCurrent,
+            isPlaying: playerStore.isPlaying,
+            isSaved: isSaved,
+            accentColor: accentColor,
+            onTap: {
+                Task {
+                    await playerStore.playTracks(uris: allLoadedURIs, offsetURI: track.uri)
+                }
+            },
+            onToggleFavorite: {
                 Task { await session.toggleTrackFavorite(uri: track.uri) }
-            } label: {
-                Image(systemName: isSaved ? "heart.fill" : "heart")
-                    .font(.subheadline)
-                    .foregroundStyle(isSaved ? .green : .secondary)
             }
-            .buttonStyle(.plain)
-
-            Text(PlaybackTimeFormatter.format(milliseconds: track.effectiveDurationMs))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 42, alignment: .trailing)
-
-            Menu {
-                likedTrackActionButtons(for: track)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26, height: 26)
-            }
-            .buttonStyle(.plain)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            ClipboardHelper.triggerSelectionHaptic()
-            Task {
-                await playerStore.playTracks(
-                    uris: allLoadedURIs,
-                    offsetURI: track.uri
-                )
-            }
-        }
-        .contextMenu {
+        ) {
             likedTrackActionButtons(for: track)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                HapticFeedbackManager.selection()
+                Task { await session.addTrackToQueue(track) }
+            } label: {
+                Label("待播队列", systemImage: "text.badge.plus")
+            }
+            .tint(accentColor)
         }
     }
 

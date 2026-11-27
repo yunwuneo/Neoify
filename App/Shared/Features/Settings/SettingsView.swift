@@ -4,6 +4,14 @@ import SwiftUI
 struct SettingsView: View {
     let session: AppSessionStore
 
+    @AppStorage(NeoifyPreferencesKey.dynamicAmbientEnabled) private var dynamicAmbientEnabled = true
+    @AppStorage(NeoifyPreferencesKey.hapticsEnabled) private var hapticsEnabled = true
+    @AppStorage(NeoifyPreferencesKey.showRemainingTime) private var showRemainingTime = true
+    @AppStorage(NeoifyPreferencesKey.desktopSplitStageEnabled) private var desktopSplitStageEnabled = true
+    #if os(macOS)
+    @Environment(\.macCommandRouter) private var commandRouter
+    #endif
+
     @State private var clientIDDraft = ""
     @State private var didCopyRedirectURI = false
     @State private var showSignOutConfirmation = false
@@ -13,6 +21,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
+            appearanceAndInteractionSection
             clientIDSection
             diagnosticsSection
         }
@@ -27,31 +36,84 @@ struct SettingsView: View {
             titleVisibility: .visible
         ) {
             Button("退出登录", role: .destructive) {
+                HapticFeedbackManager.warning()
                 Task { await session.signOut() }
             }
             Button("取消", role: .cancel) {}
         }
     }
 
+    private var appearanceAndInteractionSection: some View {
+        Section {
+            Toggle(isOn: $dynamicAmbientEnabled) {
+                Label("封面动态取色与氛围背景", systemImage: "paintpalette.fill")
+            }
+
+            Toggle(isOn: $showRemainingTime) {
+                Label("进度条右侧显示剩余时长", systemImage: "clock.arrow.circlepath")
+            }
+
+            #if os(macOS)
+            Toggle(isOn: $desktopSplitStageEnabled) {
+                Label("播放页分栏展示歌词与队列", systemImage: "sidebar.right")
+            }
+            #endif
+
+            #if os(iOS)
+            Toggle(isOn: $hapticsEnabled) {
+                Label("触觉反馈", systemImage: "iphone.radiowaves.left.and.right")
+            }
+            #endif
+
+            #if os(macOS)
+            Button {
+                commandRouter?.toggleShortcutsSheet()
+            } label: {
+                HStack {
+                    Label("键盘快捷键速查表", systemImage: "command")
+                    Spacer()
+                    Text("⌘/")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            #endif
+        } header: {
+            Text("外观与交互")
+        } footer: {
+            #if os(iOS)
+            Text("动态氛围背景会从当前曲目、专辑或歌单封面实时提取主色调并自适应深浅模式，同时遵循系统「减弱动态效果」无障碍设置。在播放页左右滑动封面可切歌，双击封面可快速收藏。")
+            #else
+            Text("动态氛围背景会从封面实时提取主色调并自适应深浅模式；按 Space（非文本输入时）或 ⌘P 随时控制播放，按 ⌘/ 查看完整快捷键列表。")
+            #endif
+        }
+    }
+
     private var accountSection: some View {
         Section("Spotify 账号") {
             if let user = session.currentUser {
-                HStack(spacing: 12) {
-                    ArtworkView(url: user.avatarURL, cornerRadius: 22, placeholderSymbol: "person.fill")
-                        .frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 14) {
+                    ArtworkView(url: user.avatarURL, cornerRadius: 24, placeholderSymbol: "person.fill")
+                        .frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(user.bestName)
                             .font(.headline)
                         HStack(spacing: 6) {
                             if let product = user.product, !product.isEmpty {
                                 Text(product.capitalized)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.green)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(.green.opacity(0.14), in: Capsule())
                             }
                             if let country = user.country, !country.isEmpty {
-                                Text("· \(country)")
+                                Text(country)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)

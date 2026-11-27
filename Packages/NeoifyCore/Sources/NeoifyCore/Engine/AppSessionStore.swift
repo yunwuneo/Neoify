@@ -44,6 +44,7 @@ public final class AppSessionStore {
     public let searchStore: SearchStore
     public let lyricsStore: LyricsStore
     public let catalogStore: CatalogStore
+    public let artworkPaletteStore: ArtworkPaletteStore
 
     private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
@@ -80,6 +81,7 @@ public final class AppSessionStore {
                 libraryService: libraryService,
                 clock: clock,
                 widgetSnapshotStore: widgetSnapshotStore,
+                playbackCacheStore: FilePlaybackCacheStore(),
                 httpClient: httpClient,
                 onWidgetSnapshotChanged: onWidgetSnapshotChanged
             ),
@@ -90,6 +92,10 @@ public final class AppSessionStore {
             searchStore: SearchStore(searchService: searchService, clock: clock),
             lyricsStore: LyricsStore(lyricsService: lyricsService),
             catalogStore: CatalogStore(catalogService: catalogService, searchService: searchService),
+            artworkPaletteStore: ArtworkPaletteStore(
+                httpClient: httpClient,
+                widgetSnapshotStore: widgetSnapshotStore
+            ),
             clock: clock
         )
     }
@@ -103,6 +109,7 @@ public final class AppSessionStore {
         searchStore: SearchStore? = nil,
         lyricsStore: LyricsStore? = nil,
         catalogStore: CatalogStore? = nil,
+        artworkPaletteStore: ArtworkPaletteStore? = nil,
         clock: any NeoifyClock = SystemNeoifyClock()
     ) {
         self.authManager = authManager
@@ -117,6 +124,7 @@ public final class AppSessionStore {
             catalogService: CatalogService(apiClient: apiClient),
             searchService: fallbackSearchService
         )
+        self.artworkPaletteStore = artworkPaletteStore ?? ArtworkPaletteStore()
         self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,

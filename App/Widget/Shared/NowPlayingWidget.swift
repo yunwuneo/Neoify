@@ -7,6 +7,19 @@ struct NowPlayingWidgetEntry: TimelineEntry, Sendable {
     let date: Date
     let snapshot: WidgetPlaybackSnapshot
     let artworkData: Data?
+    let palette: ArtworkPalette?
+
+    init(
+        date: Date,
+        snapshot: WidgetPlaybackSnapshot,
+        artworkData: Data?,
+        palette: ArtworkPalette? = nil
+    ) {
+        self.date = date
+        self.snapshot = snapshot
+        self.artworkData = artworkData
+        self.palette = palette ?? artworkData.flatMap { ArtworkPaletteExtractor.extract(from: $0) }
+    }
 }
 
 private struct SendableTimelineCompletion: @unchecked Sendable {

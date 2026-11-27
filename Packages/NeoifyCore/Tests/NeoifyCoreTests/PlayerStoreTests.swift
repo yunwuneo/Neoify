@@ -205,4 +205,78 @@ struct PlayerStoreTests {
         clock.advance(by: .seconds(31))
         #expect(store.isRateLimited == false)
     }
+
+    @Test("Playback cache retains last track on 204 No Content, restores on cold launch, and clears on sign out")
+    func playbackStateCachingAndColdStartRestore() async throws {
+        let clock = TestClock()
+        let cacheStore = InMemoryPlaybackCacheStore()
+        let playerService = MockPlayerService()
+        let libraryService = MockLibraryService()
+
+        let live = sampleState(isPlaying: true, progressMs: 42_000, durationMs: 180_000, shuffle: true, repeatMode: .context)
+        await playerService.setPlaybackState(.success(live))
+        await libraryService.setSavedMap(["spotify:track:trk_1": true])
+
+        let store = PlayerStore(
+            playerService: playerService,
+            libraryService: libraryService,
+            clock: clock,
+            playbackCacheStore: cacheStore
+        )
+
+        // 1. Live sync persists snapshot to cache
+        await store.refreshPlaybackState()
+        #expect(store.isShowingCachedPlayback == false)
+        #expect(store.currentTrack?.name == "Neon Skyline")
+        #expect(store.isCurrentTrackSaved == true)
+        #expect(cacheStore.load()?.playbackState.item?.name == "Neon Skyline")
+
+        // Advance 10s while playing, then simulate Spotify going idle (HTTP 204)
+        clock.advance(by: .seconds(10))
+        await playerService.setPlaybackState(.success(nil))
+        await store.refreshPlaybackState()
+
+        #expect(store.isNoActiveDevice == true)
+        #expect(store.isShowingCachedPlayback == true)
+        #expect(store.isPlaying == false)
+        #expect(store.activeDevice == nil)
+        #expect(store.currentTrack?.name == "Neon Skyline")
+        #expect(store.interpolatedProgressMs() == 52_000)
+        #expect(store.isCurrentTrackSaved == true)
+        #expect(store.shuffleEnabled == true)
+        #expect(store.repeatMode == .context)
+
+        // 2. Cold launch with a fresh PlayerStore restores cached track immediately before any network call
+        let relaunchedStore = PlayerStore(
+            playerService: playerService,
+            libraryService: libraryService,
+            clock: clock,
+            playbackCacheStore: cacheStore
+        )
+        #expect(relaunchedStore.isShowingCachedPlayback == true)
+        #expect(relaunchedStore.isPlaying == false)
+        #expect(relaunchedStore.activeDevice == nil)
+        #expect(relaunchedStore.currentTrack?.name == "Neon Skyline")
+        #expect(relaunchedStore.interpolatedProgressMs() == 52_000)
+        #expect(relaunchedStore.isCurrentTrackSaved == true)
+
+        // 3. Sign out clears cached playback state from memory and disk store
+        relaunchedStore.clearState()
+        #expect(relaunchedStore.currentTrack == nil)
+        #expect(relaunchedStore.isShowingCachedPlayback == false)
+        #expect(cacheStore.load() == nil)
+
+        // 4. Verify FilePlaybackCacheStore round-trip persistence
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("neoify-cache-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        let fileStore = FilePlaybackCacheStore(fileURL: tempURL)
+        let session = CachedPlaybackSession(playbackState: live, isCurrentTrackSaved: true, cachedAt: clock.wallNow())
+        fileStore.save(session)
+        let loaded = try #require(fileStore.load())
+        #expect(loaded.playbackState.item?.uri == live.item?.uri)
+        #expect(loaded.isCurrentTrackSaved == true)
+        fileStore.clear()
+        #expect(fileStore.load() == nil)
+    }
 }

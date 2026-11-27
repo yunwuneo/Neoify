@@ -10,6 +10,7 @@ struct ActionFeedbackBanner: View {
             Image(systemName: feedback.systemImage)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(feedback.isError ? .orange : .green)
+                .symbolEffect(.bounce, value: feedback.id)
 
             Text(feedback.message)
                 .font(.subheadline.weight(.medium))
@@ -17,10 +18,14 @@ struct ActionFeedbackBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .glassEffect(.regular, in: .capsule)
-        .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
+        .neoifyGlassPill(
+            tint: feedback.isError ? .orange.opacity(0.18) : .green.opacity(0.14),
+            interactive: true
+        )
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
         .contentShape(Capsule())
         .onTapGesture {
+            HapticFeedbackManager.selection()
             onDismiss()
         }
         .accessibilityAddTraits(.isButton)
@@ -44,7 +49,15 @@ struct ActionFeedbackOverlayModifier: ViewModifier {
                     .zIndex(100)
                 }
             }
-            .animation(.spring(duration: 0.28), value: session.actionFeedback?.id)
+            .animation(.spring(response: 0.34, dampingFraction: 0.78), value: session.actionFeedback?.id)
+            .onChange(of: session.actionFeedback?.id) { _, _ in
+                guard let feedback = session.actionFeedback else { return }
+                if feedback.isError {
+                    HapticFeedbackManager.error()
+                } else {
+                    HapticFeedbackManager.success()
+                }
+            }
     }
 }
 

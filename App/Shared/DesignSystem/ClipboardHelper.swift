@@ -6,19 +6,19 @@ import AppKit
 #endif
 
 enum ClipboardHelper {
+    @MainActor
     static func copy(_ text: String) {
         #if os(iOS)
         UIPasteboard.general.string = text
+        HapticFeedbackManager.success()
         #elseif os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         #endif
     }
 
+    @MainActor
     static func triggerSelectionHaptic() {
-        #if os(iOS)
-        let generator = UISelectionFeedbackGenerator()
-        generator.selectionChanged()
-        #endif
+        HapticFeedbackManager.selection()
     }
 }

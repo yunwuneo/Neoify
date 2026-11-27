@@ -13,11 +13,13 @@
 - **纯 Spotify Web API (Connect) 单一通道**：全平台（iOS、macOS 主窗口、macOS 菜单栏）共享 **100% 统一的 Web API 控制与状态同步逻辑**。
 - **双端原生体验**：基于 **iOS 26.0+ / macOS 26.0+** 最新 SwiftUI 原生体系构建，适配最新系统视觉规范（如 Liquid Glass 材质、原生导航容器与 macOS `MenuBarExtra`）。
 - **BYOK + 本地调试双支持**：支持用户在 App 引导/设置页自行填入个人开发者 `Client ID`（存入 Keychain），同时支持开发者通过未追踪的本地 `Config/Secrets.xcconfig` 注入默认 `Client ID` 实现免配置调试。
+- **Local-First + 可选后端增强**：核心播放控制与 Spotify OAuth 始终端侧直连，未登录 Neoify 账号时客户端全部核心功能 100% 可用；自建 Neoify 后端与账号体系作为**可选增强层**（支持配置自托管后端地址），用于承载长期听歌档案、歌单防丢快照、跨设备同步、歌词增强与 AI 音乐助手。
 
 ### 明确不做（Non-Goals）
 - **不直接处理音频流**：不接入任何音频解码库或 Web Playback SDK，不缓存音频文件。
 - **不引入平台私有本地桥接**：不集成官方 `SpotifyiOS.xcframework`（App Remote IPC），不使用 macOS AppleScript / `ScriptingBridge` / `DistributedNotificationCenter` 本地控制通道，确保跨平台架构纯粹与可维护性。
-- **不依赖自建后端服务**：纯客户端直连 Spotify 官方 OAuth 与 Web API，零服务端中转。
+- **不经后端中转 Spotify 控制流与凭证**：Neoify 后端不代理 Spotify Web API 播放控制请求、不集中托管用户 Spotify Token（规避 2026 Development Mode 配额池与合规风险）；不依赖 Supabase / Cloudflare Workers 等第三方 BaaS/Serverless 平台，坚持单机 Docker Compose 自托管。
+- **不做社交与实时“一起听”房间**：不引入好友系统、公开动态或 WebSocket 同步播放房间，后端保持简洁的无状态 REST API 形态。
 
 ---
 
@@ -31,6 +33,11 @@
   - 核心业务逻辑沉淀在本地 Swift Package **`Packages/NeoifyCore`**（零 UI 框架耦合，可直接通过 `swift test` 快速验证）。
 - **受限命令行沙盒构建说明**：
   - 若在 CLI 沙盒中遇到 `xcode-select` 无法读取链接或 `xcrun_db` 缓存权限报错，执行命令时需显式指定 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`，并将派生构建目录指向 `/tmp`（如 `-derivedDataPath /tmp/NeoifyDerivedData` 或 `--scratch-path /tmp/NeoifySwiftBuild`）。
+- **后端技术栈（规划中，`backend/` Monorepo）**：
+  - **Runtime 与框架**：Node.js 22 LTS + TypeScript + **Hono**（配合 Zod 请求/响应校验）。
+  - **数据库与 ORM**：**PostgreSQL 17** + **Drizzle ORM**（通过 `drizzle-kit` 管理 SQL 迁移；初期无需 Redis）。
+  - **账号与认证**：支持 **邮箱 + 密码**（Node 内置 `crypto.scrypt` 哈希，零原生 C++ 编译依赖）与 **Sign in with Apple**（后端通过 `jose` 校验 Apple 官方 JWKS `identityToken`，绑定 `apple_sub`）；签发短效 Access JWT（15 分钟）+ 数据库可吊销 Refresh Token（30 天）。
+  - **自托管部署**：基于 `backend/docker-compose.yml` 一键编排（`api` + `postgres` + 可选 `caddy` 自动 HTTPS profile）。
 
 ---
 
@@ -124,15 +131,31 @@ Neoify/
 │       ├── Package.swift
 │       ├── Sources/NeoifyCore/
 │       │   ├── Auth/                # PKCE 生成器、KeychainStore（支持共享访问组）、AuthManager (actor)
+│       │   ├── Backend/             # [规划中] BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、ScrobbleReporter
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
 │       │   ├── Models/              # DTO 与领域模型（Playlist, Track, AlbumDetail, Artist, PlaybackState, Device）
 │       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, CatalogService, LyricsService (LRCLIB)
-│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore (@Observable)
+│       │   ├── Theme/               # RGBColor、ArtworkPalette、ArtworkPaletteExtractor（纯 CoreGraphics 封面动态取色）
+│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore (@Observable)
 │       │   └── Widget/              # WidgetPlaybackSnapshot、SharedWidgetSnapshotStore、WidgetPlaybackController、NeoifyDeepLink
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
+├── backend/                         # [规划中] TypeScript 自托管后端服务（Docker Compose）
+│   ├── docker-compose.yml           # api + postgres + 可选 caddy (HTTPS) 编排
+│   ├── Dockerfile                   # 多阶段 Node.js 22 LTS 镜像构建
+│   ├── .env.example                 # 环境变量模板（含 JWT、DB、Apple Bundle ID、OpenAI-Compatible AI 配置）
+│   └── src/
+│       ├── db/                      # PostgreSQL 连接、Drizzle Schema 与迁移文件
+│       ├── middleware/              # Bearer JWT 鉴权、限流与统一错误处理
+│       └── modules/
+│           ├── auth/                # Phase 5A: 邮箱注册/登录、Sign in with Apple、Refresh、登出、/me
+│           ├── scrobbles/           # Phase 5B: 听歌流水批量上报与多维度统计查询
+│           ├── snapshots/           # Phase 5B: 歌单内容哈希快照与版本 Diff
+│           ├── sync/                # Phase 5C: 跨设备偏好、设备别名、歌单分组与单曲笔记同步
+│           ├── lyrics/              # Phase 5C: LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
+│           └── ai/                  # Phase 5D: OpenAI-Compatible AI 建单与曲目背景解读
 └── App/
     ├── Shared/                      # iOS & macOS 共享 SwiftUI 层
-    │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup、macOS MenuBarExtra、WidgetCenter 刷新与 Deep Link）
+    │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup、macOS MenuBarExtra、快捷键菜单、WidgetCenter 刷新与 Deep Link）
     │   ├── Navigation/              # AppNavigationDestination 统一路由与 TrackCatalogMenuItems
     │   ├── Features/
     │   │   ├── Onboarding/          # Client ID 配置（BYOK）与 OAuth 登录引导
@@ -141,10 +164,10 @@ Neoify/
     │   │   ├── Catalog/             # 专辑详情页（AlbumDetailView）与艺人详情页（ArtistDetailView）
     │   │   ├── Lyrics/              # LRCLIB 同步歌词视图与点击 Seek
     │   │   ├── NowPlaying/          # 播放控制栏、全屏/详情播放页、队列抽屉、设备切换器
-    │   │   └── Settings/            # 账号状态、Client ID 覆盖管理、配额/轮询状态诊断
-    │   └── DesignSystem/            # 封面异步缓存、Liquid Glass 控件封装、操作反馈横幅
-    ├── iOS/                         # iOS 专属适配（紧凑悬浮 MiniPlayer、触觉反馈、Info.plist、Neoify.entitlements）
-    ├── macOS/                       # macOS 专属适配（MenuBarExtra 弹窗视图、键盘快捷键、窗口栏、Neoify.entitlements）
+    │   │   └── Settings/            # 账号状态、外观与交互设置、Client ID 覆盖管理、配额/轮询状态诊断
+    │   └── DesignSystem/            # 封面内存缓存与异步加载、MarqueeText、FluidSliderView、EditorialHeroHeader、TrackRowView、AmbientArtworkBackground、LiquidGlassStyles、HapticFeedbackManager、操作反馈横幅
+    ├── iOS/                         # iOS 专属适配（播放页独立主 Tab 默认首屏、智能共存 MiniPlayer、分层触觉反馈、Info.plist、Neoify.entitlements）
+    ├── macOS/                       # macOS 专属适配（MenuBarExtra 弹窗视图、MacCommandRouter、KeyboardShortcutsSheet、窗口栏、Neoify.entitlements）
     └── Widget/                      # WidgetKit 桌面与锁屏小组件扩展
         ├── Shared/                  # NeoifyWidgetBundle、TimelineProvider、AppIntents 控制指令、Small/Medium/Large/Accessory 视图
         ├── iOS/                     # NeoifyWidget-iOS Info.plist 与 entitlements
@@ -168,8 +191,8 @@ Neoify/
    - **播放队列预览**：查看当前曲目与待播队列（`GET /v1/me/player/queue`）。
 4. **红心收藏联动**：基于 `/v1/me/library` 查询当前播放曲目及歌单曲目的收藏状态，支持一键收藏/取消收藏并即时同步 UI。
 5. **双端与菜单栏形态**：
-   - **iOS**：自适应分栏/标签导航 + 底部常驻悬浮 MiniPlayer + 展开式播放控制面板。
-   - **macOS**：桌面双栏/三栏主窗口 + **系统右上角 `MenuBarExtra(.window)` 常驻迷你控制面板**（无需切回主窗口即可查看曲目、切歌、调进度、点红心与切设备）。
+   - **iOS**：以「播放」作为独立首选默认 Tab（打开 App 直达全视口沉浸式播放舞台，支持滑动封面切歌、双击收藏与内联同步歌词），浏览「音乐库」「搜索」「设置」或进入专辑/艺人详情时底部平滑浮现 Liquid Glass `MiniPlayerBar`，点按即切回播放主 Tab。
+   - **macOS**：桌面分栏主窗口（默认进入「现正播放」宽屏分栏舞台：左侧大尺寸封面与主控台，右侧内联切换同步歌词/待播队列/设备，并支持一键进入纯粹封面模式；浏览其他页面时底部浮现悬浮玻璃控制坞）+ **系统右上角 `MenuBarExtra(.window)` 常驻迷你控制面板**。
 
 ### 第二阶段（已完成：搜索、歌词与歌单/队列增强）
 1. **全局搜索**：支持按曲目、专辑、艺人、歌单搜索（`GET /v1/search`，默认 `limit <= 10` 符合 2026 Development Mode 限制），支持直接点播、加入队列、收藏与加入歌单。
@@ -187,8 +210,51 @@ Neoify/
    - 新增 `NeoifyWidget-iOS` 与 `NeoifyWidget-macOS` 扩展目标（通过 `project.yml` 嵌入主 App），支持 `systemSmall`、`systemMedium`、`systemLarge` 及 iOS 锁屏 `accessoryRectangular`；
    - 基于 App Group 共享目录持久化 `WidgetPlaybackSnapshot` 与封面缩略图缓存，结合 Keychain 访问组与无头 `WidgetPlaybackController` 直接支持交互式播放/暂停、上一首、下一首、红心收藏与手动刷新（严格遵守 429 冷却期与保守刷新频率，进度条采用 `ProgressView(timerInterval:)` 零额外轮询），点击卡片通过 `neoify://now-playing` 直达正在播放界面。
 
-### 第四阶段（规划中）
-- **UI/UX 深度优化与创意打磨**：封面动态取色与沉浸式氛围背景、macOS 键盘快捷键、iOS 触觉反馈与 Liquid Glass 细节精修。
+### 第四阶段（已完成：UI/UX 深度优化与创意打磨）
+1. **封面动态取色与沉浸式氛围背景**：
+   - 在 `NeoifyCore` 中以纯 CoreGraphics 实现 `ArtworkPaletteExtractor` 与 LRU 缓存 `ArtworkPaletteStore`（复用已缓存封面数据、支持并发去重），自动提取主色、互补辅色与自适应深浅模式的强调色；
+   - 基于 iOS 26 / macOS 26 `MeshGradient` 构建 `AmbientArtworkBackground`（播放时平滑有机律动，暂停与开启「减弱动态效果」时自动静止），覆盖正在播放页、同步歌词、专辑/艺人/歌单详情页头图、macOS 菜单栏控制面板、引导页及 WidgetKit 桌面小组件，并可在设置页随时开关。
+2. **macOS 键盘快捷键体系**：
+   - 在 `PlayerStore` 新增相对快进/快退（`seekRelative`）、步进音量调节（`adjustVolume`）与记忆式静音切换（`toggleMute`）；
+   - 通过 `MacCommandRouter` 与防输入法/文本框冲突的 `SpacebarShortcutMonitor` 实现完整的 macOS 快捷键体系（`Space` / `⌘P`、`⌘←/→`、`⌥⌘←/→`、`⌘↑/↓`、`⌥⌘↓`、`⇧⌘S/R/L/Q/D`、`⌘L`、`⌘1-4`、`⌘F`、`⌘N`、`⌘R`），并提供 `⌘/` 快捷键速查表（`KeyboardShortcutsSheet`）。
+3. **iOS 分层触觉反馈**：
+   - 新增语义化 `HapticFeedbackManager`，区分播放/暂停、切歌、红心收藏/取消、进度条拖拽起止、设备切换、危险移除与错误提示等不同触觉力度与波形，并支持在设置页独立开关。
+4. **Liquid Glass 细节精修与微交互**：
+   - 统一封装 `GlassEffectContainer` 光学融合控制组、`neoifyGlassCard` / `neoifyGlassPill` / `neoifyGlassCircle` 材质原语与 `PlayingEqualizerView` 动态音阶指示器，搭配封面播放缩放光晕、SF Symbols 替换/弹跳动效、数字过渡动画与 macOS 悬停微反馈。
+
+### 第五阶段（规划中，暂未开工：Neoify 自托管后端与账号体系）
+> [!NOTE]
+> 本阶段处于架构规划冻结状态，**待其他进行中阶段完成后按 5A → 5B → 5C → 5D 顺序推进**。后端作为客户端的可选增强层，严禁托管用户 Spotify Token 或中转 Spotify 播放控制流量。
+
+#### Phase 5A：后端底座、Docker Compose 与 Neoify 账号体系
+1. **自托管服务端脚手架（`backend/`）**：
+   - 基于 Node.js 22 LTS + TypeScript + Hono + PostgreSQL 17 + Drizzle ORM 搭建单体 REST 服务，提供 `Dockerfile`、`docker-compose.yml`（`api` + `postgres` + 可选 `caddy` HTTPS profile）与 `.env.example`。
+2. **账号与认证闭环**：
+   - 支持 **邮箱 + 密码**（`crypto.scrypt`）注册/登录，以及 **Sign in with Apple**（客户端使用付费 Apple Developer 账号开启 `com.apple.developer.applesignin` Capability，后端通过 `jose` 校验 Apple 官方 JWKS `identityToken` 与 Bundle ID，绑定 `apple_sub`）。
+   - 采用短效 Access JWT（15 分钟）+ 数据库可吊销 Refresh Token（30 天），支持登出、Token 轮换与 `GET /v1/auth/me`。
+3. **客户端底座接入**：
+   - `NeoifyCore` 新增 `Backend/` 模块（`BackendConfiguration`、`BackendAuthManager` actor 单飞刷新、`BackendAPIClient`），凭证统一存入 Keychain；设置页支持配置后端地址、邮箱登录与 Sign in with Apple。
+
+#### Phase 5B：长期听歌档案与歌单防丢快照
+1. **端侧无感上报（Scrobbling）**：
+   - 在 `PlayerStore` 中挂载 `ScrobbleReporter`：曲目连续播放达到阈值（≥ 30 秒或 ≥ 50% 时长）后生成带幂等键（`track_uri + started_at`）的记录写入本地离线队列，批量 `POST /v1/scrobbles` 上报，零额外 Spotify API 配额消耗，弱网/服务端重启自动重试。
+2. **个人音乐档案与统计**：
+   - 提供按日/周/月/年维度的听歌时长、热力图、Top 曲目/艺人/专辑、单曲累计播放次数与“首次发现时间”统计视图。
+3. **歌单防丢快照**：
+   - 客户端按内容哈希增量上传歌单快照（`POST /v1/playlists/{spotify_id}/snapshots`），后端支持任意两版本 Diff 对比（标出新增、移除或疑似下架曲目）与 JSON/Markdown 导出。
+
+#### Phase 5C：跨设备同步与歌词增强中心
+1. **轻量多端同步**：
+   - 基于版本号 / `updated_at` 增量同步外观与交互偏好、常用 Connect 设备自定义别名、歌单置顶/分组，以及单曲个人笔记与时间戳书签。
+2. **歌词增强中心**：
+   - 后端代理并持久化缓存 LRCLIB 歌词结果，支持用户按曲目保存时间轴偏移校准（`offset_ms`）与自定义/双语翻译歌词，多端自动同步；后端未命中或未登录时无感回退直连 LRCLIB。
+
+#### Phase 5D：AI 音乐助手
+1. **服务端统一 LLM 封装**：
+   - 通过 OpenAI-Compatible 接口对接模型服务，模型地址与 API Key 全部托管在服务端 `.env`，客户端零密钥暴露。
+2. **结合个人听歌档案的 AI 能力**：
+   - **自然语言建单**：结合用户后端沉淀的 Top 艺人/常听曲风与听歌流水生成候选歌单草案，由客户端通过 Spotify 搜索精确匹配 URI 后预览并一键创建到 Spotify。
+   - **曲目/专辑背景解读**：在详情页/歌词页展示创作背景、音乐风格与关联推荐，结果按 `spotify_uri` 在后端持久化缓存以控制 Token 消耗。
 
 ---
 

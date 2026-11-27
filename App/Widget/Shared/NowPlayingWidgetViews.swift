@@ -6,9 +6,28 @@ import WidgetKit
 
 struct NowPlayingWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
     let entry: NowPlayingWidgetEntry
 
     private var snapshot: WidgetPlaybackSnapshot { entry.snapshot }
+
+    private var widgetAccentColor: Color {
+        guard let palette = entry.palette else { return .green }
+        let tuned = palette.accent.tunedForAccent(isDarkMode: colorScheme == .dark)
+        return Color(red: tuned.red, green: tuned.green, blue: tuned.blue)
+    }
+
+    private var widgetDominantColor: Color {
+        guard let palette = entry.palette else { return .green }
+        let tuned = palette.dominant.tunedForAmbient(isDarkMode: colorScheme == .dark)
+        return Color(red: tuned.red, green: tuned.green, blue: tuned.blue)
+    }
+
+    private var widgetSecondaryColor: Color {
+        guard let palette = entry.palette else { return .teal }
+        let tuned = palette.secondary.tunedForAmbient(isDarkMode: colorScheme == .dark)
+        return Color(red: tuned.red, green: tuned.green, blue: tuned.blue)
+    }
 
     var body: some View {
         Group {
@@ -35,6 +54,9 @@ struct NowPlayingWidgetEntryView: View {
 
     @ViewBuilder
     private var widgetBackground: some View {
+        let primaryOpacity = snapshot.isPlaying ? (colorScheme == .dark ? 0.30 : 0.18) : (colorScheme == .dark ? 0.16 : 0.10)
+        let secondaryOpacity = snapshot.isPlaying ? (colorScheme == .dark ? 0.18 : 0.10) : 0.04
+
         #if os(iOS)
         if family == .accessoryRectangular {
             Color.clear
@@ -43,7 +65,8 @@ struct NowPlayingWidgetEntryView: View {
                 Color(.systemBackground).opacity(0.2)
                 LinearGradient(
                     colors: [
-                        Color.green.opacity(snapshot.isPlaying ? 0.16 : 0.08),
+                        widgetDominantColor.opacity(primaryOpacity),
+                        widgetSecondaryColor.opacity(secondaryOpacity),
                         Color.clear
                     ],
                     startPoint: .topLeading,
@@ -54,7 +77,8 @@ struct NowPlayingWidgetEntryView: View {
         #else
         LinearGradient(
             colors: [
-                Color.green.opacity(snapshot.isPlaying ? 0.16 : 0.08),
+                widgetDominantColor.opacity(primaryOpacity),
+                widgetSecondaryColor.opacity(secondaryOpacity),
                 Color.clear
             ],
             startPoint: .topLeading,
@@ -159,7 +183,7 @@ struct NowPlayingWidgetEntryView: View {
                     if let deviceName = snapshot.deviceName, !deviceName.isEmpty {
                         Label(deviceName, systemImage: "hifispeaker.fill")
                             .font(.caption2)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(widgetAccentColor)
                             .lineLimit(1)
                     }
 
@@ -335,11 +359,11 @@ struct NowPlayingWidgetEntryView: View {
                     EmptyView()
                 }
                 .progressViewStyle(.linear)
-                .tint(.green)
+                .tint(widgetAccentColor)
             } else {
                 ProgressView(value: snapshot.progressFraction(at: entry.date))
                     .progressViewStyle(.linear)
-                    .tint(.green)
+                    .tint(widgetAccentColor)
             }
         }
     }
@@ -353,7 +377,7 @@ struct NowPlayingWidgetEntryView: View {
         } else {
             Image(systemName: snapshot.isPlaying ? "waveform" : "music.note")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(snapshot.isPlaying ? .green : .secondary)
+                .foregroundStyle(snapshot.isPlaying ? widgetAccentColor : .secondary)
                 .widgetAccentable()
         }
     }

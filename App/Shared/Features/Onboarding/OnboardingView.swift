@@ -10,34 +10,43 @@ struct OnboardingView: View {
     @State private var showClientIDEditor = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                headerSection
+        ZStack {
+            AmbientArtworkBackground(
+                palette: .defaultSpotify,
+                isPlaying: true,
+                intensity: .onboarding
+            )
+            .ignoresSafeArea()
 
-                if !session.clientIDStatus.isConfigured || showClientIDEditor {
-                    clientIDConfigurationCard
-                } else {
-                    readyToSignInCard
-                }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    headerSection
 
-                if let errorMessage = session.errorMessage {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                        Text(errorMessage)
-                            .font(.callout)
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    if !session.clientIDStatus.isConfigured || showClientIDEditor {
+                        clientIDConfigurationCard
+                    } else {
+                        readyToSignInCard
                     }
-                    .padding(14)
-                    .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
 
-                developerGuideCard
+                    if let errorMessage = session.errorMessage {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                            Text(errorMessage)
+                                .font(.callout)
+                                .foregroundStyle(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(14)
+                        .neoifyGlassCard(cornerRadius: 16, tint: .orange.opacity(0.18))
+                    }
+
+                    developerGuideCard
+                }
+                .padding(24)
+                .frame(maxWidth: 500)
+                .frame(maxWidth: .infinity)
             }
-            .padding(24)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
         }
         .onAppear {
             if clientIDInput.isEmpty, let existing = session.clientIDStatus.keychainOverrideValue {
@@ -47,25 +56,39 @@ struct OnboardingView: View {
     }
 
     private var headerSection: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 14) {
             ZStack {
                 Circle()
-                    .fill(.green.gradient)
-                    .frame(width: 72, height: 72)
-                Image(systemName: "waveform.circle.fill")
-                    .font(.system(size: 38, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .fill(.green.opacity(0.20))
+                    .frame(width: 96, height: 96)
+                    .blur(radius: 16)
+
+                ZStack {
+                    Circle()
+                        .fill(.green.gradient)
+                        .frame(width: 76, height: 76)
+                        .shadow(color: .green.opacity(0.38), radius: 18, y: 8)
+                    Image(systemName: "waveform")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+                .overlay(
+                    Circle()
+                        .strokeBorder(.white.opacity(0.32), lineWidth: 1)
+                )
             }
 
-            Text("Neoify")
-                .font(.largeTitle.bold())
+            VStack(spacing: 6) {
+                Text("Neoify")
+                    .font(.system(size: 34, weight: .bold, design: .default))
 
-            Text("轻量原生 Spotify Connect 远程控制器")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+                Text("原生极简 Spotify Connect 远程控制端")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
-        .padding(.top, 12)
+        .padding(.top, 20)
     }
 
     private var clientIDConfigurationCard: some View {
@@ -86,6 +109,7 @@ struct OnboardingView: View {
 
             HStack(spacing: 12) {
                 Button {
+                    HapticFeedbackManager.selection()
                     Task {
                         await session.saveClientIDOverride(clientIDInput)
                         if session.clientIDStatus.isConfigured {
@@ -94,22 +118,30 @@ struct OnboardingView: View {
                     }
                 } label: {
                     Text("保存并继续")
+                        .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.green)
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+                .neoifyGlassPill(tint: .green.opacity(0.34), interactive: true)
                 .disabled(clientIDInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 if showClientIDEditor && session.clientIDStatus.isConfigured {
-                    Button("取消") {
+                    Button {
                         showClientIDEditor = false
+                    } label: {
+                        Text("取消")
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(NeoifyPressScaleButtonStyle())
+                    .neoifyGlassPill(interactive: true)
                 }
             }
         }
-        .padding(18)
-        .neoifyGlassCard()
+        .padding(20)
+        .neoifyGlassCard(cornerRadius: 22)
     }
 
     private var readyToSignInCard: some View {
@@ -123,8 +155,9 @@ struct OnboardingView: View {
                     clientIDInput = session.clientIDStatus.keychainOverrideValue ?? ""
                     showClientIDEditor = true
                 }
-                .font(.caption)
-                .buttonStyle(.borderless)
+                .font(.caption.weight(.medium))
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
             }
 
             HStack(spacing: 8) {
@@ -136,6 +169,7 @@ struct OnboardingView: View {
             }
 
             Button {
+                HapticFeedbackManager.playPause(willPlay: true)
                 Task { await startOAuthFlow() }
             } label: {
                 HStack(spacing: 8) {
@@ -146,17 +180,17 @@ struct OnboardingView: View {
                         Image(systemName: "person.badge.key.fill")
                     }
                     Text(session.isAuthenticating ? "正在等待 Spotify 授权…" : "使用 Spotify 账号登录")
-                        .fontWeight(.semibold)
+                        .font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .padding(.vertical, 12)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.green)
+            .buttonStyle(NeoifyPressScaleButtonStyle())
+            .neoifyGlassPill(tint: .green.opacity(0.36), interactive: true)
             .disabled(session.isAuthenticating)
         }
-        .padding(18)
-        .neoifyGlassCard()
+        .padding(20)
+        .neoifyGlassCard(cornerRadius: 22)
     }
 
     private var developerGuideCard: some View {
@@ -186,19 +220,21 @@ struct OnboardingView: View {
                 } label: {
                     Label(didCopyRedirectURI ? "已复制" : "复制", systemImage: didCopyRedirectURI ? "checkmark" : "doc.on.doc")
                         .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+                .neoifyGlassPill(interactive: true)
             }
             .padding(10)
-            .background(.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             Text("3. Development Mode 下请确保当前账号拥有 Spotify Premium，并已加入应用 User Management 白名单。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(18)
-        .neoifyGlassCard()
+        .padding(20)
+        .neoifyGlassCard(cornerRadius: 22)
     }
 
     private var sourceDescription: String {

@@ -27,6 +27,7 @@ public final class PlayerStore {
     }
 
     public private(set) var playbackState: PlaybackState?
+    public private(set) var cachedPlaybackState: PlaybackState?
     public private(set) var devices: [PlaybackDevice] = []
     public private(set) var queue: PlaybackQueue?
     public private(set) var isCurrentTrackSaved: Bool?
@@ -44,12 +45,14 @@ public final class PlayerStore {
     private var anchorInstant: ContinuousClock.Instant
     private var isAnchorPlaying = false
     private var scrubbingProgressMs: Int?
+    private var lastNonZeroVolumePercent: Int = 50
 
     private let playerService: any PlayerServicing
     private let libraryService: any LibraryServicing
     private let clock: any NeoifyClock
     private let timing: TimingConfiguration
     private let widgetSnapshotStore: (any WidgetSnapshotStoring)?
+    private let playbackCacheStore: (any PlaybackCacheStoring)?
     private let httpClient: (any HTTPClientProtocol)?
     private let onWidgetSnapshotChanged: (@Sendable () -> Void)?
 
@@ -66,6 +69,7 @@ public final class PlayerStore {
         clock: any NeoifyClock = SystemNeoifyClock(),
         timing: TimingConfiguration = TimingConfiguration(),
         widgetSnapshotStore: (any WidgetSnapshotStoring)? = nil,
+        playbackCacheStore: (any PlaybackCacheStoring)? = nil,
         httpClient: (any HTTPClientProtocol)? = nil,
         onWidgetSnapshotChanged: (@Sendable () -> Void)? = nil
     ) {
@@ -74,13 +78,20 @@ public final class PlayerStore {
         self.clock = clock
         self.timing = timing
         self.widgetSnapshotStore = widgetSnapshotStore
+        self.playbackCacheStore = playbackCacheStore
         self.httpClient = httpClient
         self.onWidgetSnapshotChanged = onWidgetSnapshotChanged
         self.anchorInstant = clock.monotonicNow()
+        restoreCachedPlayback()
     }
 
     public var currentTrack: SpotifyTrack? {
-        playbackState?.item
+        playbackState?.item ?? cachedPlaybackState?.item
+    }
+
+    /// True when no live Connect session is active and the UI is displaying the cached last-played track.
+    public var isShowingCachedPlayback: Bool {
+        playbackState == nil && cachedPlaybackState?.item != nil
     }
 
     public var activeDevice: PlaybackDevice? {
@@ -92,11 +103,11 @@ public final class PlayerStore {
     }
 
     public var shuffleEnabled: Bool {
-        playbackState?.shuffleState ?? false
+        playbackState?.shuffleState ?? cachedPlaybackState?.shuffleState ?? false
     }
 
     public var repeatMode: RepeatMode {
-        playbackState?.repeatState ?? .off
+        playbackState?.repeatState ?? cachedPlaybackState?.repeatState ?? .off
     }
 
     public var volumePercent: Int {
@@ -107,8 +118,12 @@ public final class PlayerStore {
         playbackState?.device?.canAdjustVolume ?? activeDevice?.canAdjustVolume ?? false
     }
 
+    public var isMuted: Bool {
+        volumePercent == 0
+    }
+
     public var durationMs: Int {
-        playbackState?.item?.effectiveDurationMs ?? 0
+        currentTrack?.effectiveDurationMs ?? 0
     }
 
     public var isRateLimited: Bool {
@@ -154,7 +169,7 @@ public final class PlayerStore {
         defer { isLoadingState = false }
 
         do {
-            let previousTrackURI = playbackState?.item?.uri
+            let previousTrackURI = currentTrack?.uri
             let state = try await playerService.fetchPlaybackState()
             clearRateLimitIfExpired()
             lastErrorMessage = nil
@@ -172,13 +187,28 @@ public final class PlayerStore {
                 if includeQueue || trackChanged {
                     await refreshQueue()
                 }
+                persistCurrentPlaybackCache(from: state)
                 publishWidgetSnapshot(isAuthenticated: true)
             } else {
                 // HTTP 204 No Content: no active Connect playback session.
+                // Freeze and retain the last known track so the player stage remains populated.
+                if let liveState = playbackState, liveState.item != nil {
+                    let frozenProgress = interpolatedProgressMs()
+                    let frozenState = Self.makeCachedSnapshotState(from: liveState, progressMs: frozenProgress)
+                    cachedPlaybackState = frozenState
+                    persistCachedSession(for: frozenState)
+                }
+
                 playbackState = nil
-                isCurrentTrackSaved = nil
                 isNoActiveDevice = true
-                updateAnchor(progressMs: 0, isPlaying: false)
+
+                if let cached = cachedPlaybackState, cached.item != nil {
+                    updateAnchor(progressMs: cached.progressMs ?? 0, isPlaying: false)
+                } else {
+                    isCurrentTrackSaved = nil
+                    updateAnchor(progressMs: 0, isPlaying: false)
+                }
+
                 await refreshDevices()
                 publishWidgetSnapshot(isAuthenticated: true)
             }
@@ -318,6 +348,32 @@ public final class PlayerStore {
         scheduleDebouncedSeek(progressMs: clamped)
     }
 
+    /// Jumps playback forward or backward relative to the current interpolated position.
+    public func seekRelative(byMilliseconds deltaMs: Int) {
+        guard currentTrack != nil else { return }
+        let target = clampProgress(interpolatedProgressMs() + deltaMs)
+        commitSeek(progressMs: target)
+    }
+
+    /// Adjusts remote device volume by `deltaPercent` (clamped to `0 ... 100`) with debouncing.
+    public func adjustVolume(by deltaPercent: Int) {
+        guard canAdjustVolume else { return }
+        let target = max(0, min(100, volumePercent + deltaPercent))
+        setVolumeDebounced(target)
+    }
+
+    /// Toggles mute on the active Connect device, remembering the last non-zero volume level.
+    public func toggleMute() {
+        guard canAdjustVolume else { return }
+        if volumePercent > 0 {
+            lastNonZeroVolumePercent = volumePercent
+            setVolumeDebounced(0)
+        } else {
+            let restored = lastNonZeroVolumePercent > 0 ? lastNonZeroVolumePercent : 50
+            setVolumeDebounced(restored)
+        }
+    }
+
     public func scheduleDebouncedSeek(progressMs: Int) {
         let clamped = clampProgress(progressMs)
         let rollbackState = playbackState
@@ -350,6 +406,9 @@ public final class PlayerStore {
 
     public func setVolumeDebounced(_ percent: Int) {
         let clamped = max(0, min(100, percent))
+        if clamped > 0 {
+            lastNonZeroVolumePercent = clamped
+        }
         let rollbackState = playbackState
         let deviceID = activeDevice?.id
 
@@ -400,6 +459,34 @@ public final class PlayerStore {
             )
             isNoActiveDevice = false
             lastErrorMessage = nil
+            scheduleReconciliation(includeQueue: true)
+        } catch {
+            await handleError(error, triggerDeviceFallbackIfNeeded: true)
+        }
+    }
+
+    /// Starts playing a Spotify context (playlist, album, artist) with shuffle enabled.
+    public func playContextShuffled(
+        contextURI: String,
+        preferredDeviceID: String? = nil
+    ) async {
+        let targetDeviceID = preferredDeviceID ?? activeDevice?.id ?? devices.first?.id
+        do {
+            try await playerService.play(
+                deviceID: targetDeviceID,
+                contextURI: contextURI,
+                uris: nil,
+                offsetURI: nil,
+                offsetPosition: nil,
+                positionMs: nil
+            )
+            isNoActiveDevice = false
+            lastErrorMessage = nil
+
+            if !shuffleEnabled {
+                playbackState?.shuffleState = true
+                try? await playerService.setShuffle(true, deviceID: targetDeviceID)
+            }
             scheduleReconciliation(includeQueue: true)
         } catch {
             await handleError(error, triggerDeviceFallbackIfNeeded: true)
@@ -474,6 +561,7 @@ public final class PlayerStore {
         let previousValue = isCurrentTrackSaved ?? false
         let nextValue = !previousValue
         isCurrentTrackSaved = nextValue
+        refreshPersistedCacheMetadata()
         publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
 
         do {
@@ -485,6 +573,7 @@ public final class PlayerStore {
             lastErrorMessage = nil
         } catch {
             isCurrentTrackSaved = previousValue
+            refreshPersistedCacheMetadata()
             publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
             await handleError(error, triggerDeviceFallbackIfNeeded: false)
         }
@@ -493,6 +582,7 @@ public final class PlayerStore {
     public func syncSavedStateFromExternalToggle(uri: String, isSaved: Bool) {
         if currentTrack?.uri == uri {
             isCurrentTrackSaved = isSaved
+            refreshPersistedCacheMetadata()
             publishWidgetSnapshot(isAuthenticated: true, forceReload: true)
         }
     }
@@ -502,7 +592,7 @@ public final class PlayerStore {
 
         let now = clock.wallNow()
         let snapshot = WidgetPlaybackSnapshot.from(
-            playbackState: playbackState,
+            playbackState: playbackState ?? cachedPlaybackState,
             queue: queue,
             isAuthenticated: isAuthenticated,
             isCurrentTrackSaved: isCurrentTrackSaved,
@@ -603,6 +693,7 @@ public final class PlayerStore {
         artworkCacheTask = nil
 
         playbackState = nil
+        cachedPlaybackState = nil
         devices = []
         queue = nil
         isCurrentTrackSaved = nil
@@ -612,6 +703,7 @@ public final class PlayerStore {
         lastSyncedAt = nil
         lastErrorMessage = nil
         scrubbingProgressMs = nil
+        playbackCacheStore?.clear()
         updateAnchor(progressMs: 0, isPlaying: false)
         publishWidgetSnapshot(isAuthenticated: false, forceReload: true)
     }
@@ -680,12 +772,100 @@ public final class PlayerStore {
 
     private func playDefaultOrFirstDevice() async {
         await refreshDevices()
-        if let firstDevice = devices.first(where: \.isActive) ?? devices.first {
-            await transferPlayback(to: firstDevice, play: true)
+        if let firstDevice = devices.first(where: \.isActive) ?? devices.first,
+           let deviceID = firstDevice.id,
+           !deviceID.isEmpty {
+            do {
+                try await playerService.transferPlayback(deviceID: deviceID, play: true)
+                isNoActiveDevice = false
+                lastErrorMessage = nil
+                scheduleReconciliation(includeQueue: true)
+                return
+            } catch {
+                if let cachedURI = cachedPlaybackState?.item?.uri {
+                    do {
+                        try await playerService.play(
+                            deviceID: deviceID,
+                            contextURI: nil,
+                            uris: [cachedURI],
+                            offsetURI: nil,
+                            offsetPosition: nil,
+                            positionMs: cachedPlaybackState?.progressMs
+                        )
+                        isNoActiveDevice = false
+                        lastErrorMessage = nil
+                        scheduleReconciliation(includeQueue: true)
+                        return
+                    } catch {
+                        await handleError(error, triggerDeviceFallbackIfNeeded: true)
+                        return
+                    }
+                }
+                await handleError(error, triggerDeviceFallbackIfNeeded: true)
+            }
         } else {
             isNoActiveDevice = true
             lastErrorMessage = SpotifyError.noActiveDevice.localizedDescription
         }
+    }
+
+    private func restoreCachedPlayback() {
+        guard let session = playbackCacheStore?.load(),
+              session.playbackState.item != nil else {
+            return
+        }
+        let restored = Self.makeCachedSnapshotState(
+            from: session.playbackState,
+            progressMs: session.playbackState.progressMs ?? 0
+        )
+        cachedPlaybackState = restored
+        isCurrentTrackSaved = session.isCurrentTrackSaved
+        queue = session.queue
+        updateAnchor(progressMs: restored.progressMs ?? 0, isPlaying: false)
+    }
+
+    private func persistCurrentPlaybackCache(from liveState: PlaybackState) {
+        guard liveState.item != nil else { return }
+        let snapshotState = Self.makeCachedSnapshotState(
+            from: liveState,
+            progressMs: liveState.progressMs ?? interpolatedProgressMs()
+        )
+        cachedPlaybackState = snapshotState
+        persistCachedSession(for: snapshotState)
+    }
+
+    private func refreshPersistedCacheMetadata() {
+        guard let target = playbackState ?? cachedPlaybackState, target.item != nil else { return }
+        let snapshotState = Self.makeCachedSnapshotState(
+            from: target,
+            progressMs: interpolatedProgressMs()
+        )
+        cachedPlaybackState = snapshotState
+        persistCachedSession(for: snapshotState)
+    }
+
+    private func persistCachedSession(for state: PlaybackState) {
+        guard state.item != nil else { return }
+        playbackCacheStore?.save(
+            CachedPlaybackSession(
+                playbackState: state,
+                isCurrentTrackSaved: isCurrentTrackSaved,
+                queue: queue,
+                cachedAt: clock.wallNow()
+            )
+        )
+    }
+
+    private static func makeCachedSnapshotState(from state: PlaybackState, progressMs: Int) -> PlaybackState {
+        PlaybackState(
+            device: nil,
+            repeatState: state.repeatState,
+            shuffleState: state.shuffleState,
+            timestamp: state.timestamp,
+            progressMs: max(0, progressMs),
+            isPlaying: false,
+            item: state.item
+        )
     }
 
     private func syncCurrentTrackSavedStatus(uri: String?) async {
@@ -703,6 +883,9 @@ public final class PlayerStore {
 
     private func applyServerPlaybackState(_ state: PlaybackState) {
         playbackState = state
+        if let serverVolume = state.device?.volumePercent, serverVolume > 0 {
+            lastNonZeroVolumePercent = serverVolume
+        }
         updateAnchor(progressMs: state.progressMs ?? 0, isPlaying: state.isPlaying)
     }
 
