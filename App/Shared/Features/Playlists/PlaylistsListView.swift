@@ -178,52 +178,82 @@ struct PlaylistsListView: View {
     }
 
     private var backendEnhancementShortcuts: some View {
-        HStack(spacing: 12) {
-            Button {
-                HapticFeedbackManager.selection()
-                navigate?(.listeningArchive)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "chart.bar.xaxis")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(accentColor)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("听歌档案")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text(session.backendSession.isSignedIn ? "统计与热力图" : "登录后端开启")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Button {
+                    HapticFeedbackManager.selection()
+                    navigate?(.listeningArchive)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chart.bar.xaxis")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(accentColor)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("听歌档案")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text(session.backendSession.isSignedIn ? "统计与热力图" : "登录后端开启")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.06))
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.06))
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+
+                Button {
+                    HapticFeedbackManager.selection()
+                    navigate?(.snapshotsOverview)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "externaldrive.badge.timemachine")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(accentColor)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("歌单快照")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("防丢备份与 Diff")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.06))
+                }
+                .buttonStyle(NeoifyPressScaleButtonStyle())
             }
-            .buttonStyle(NeoifyPressScaleButtonStyle())
 
             Button {
                 HapticFeedbackManager.selection()
-                navigate?(.snapshotsOverview)
+                navigate?(.aiPlaylistBuilder)
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "externaldrive.badge.timemachine")
+                    Image(systemName: "sparkles")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(accentColor)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("歌单快照")
+                        Text("AI 音乐助手 · 自然语言建单")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.primary)
-                        Text("防丢备份与 Diff")
+                        Text("结合个人听歌档案智能策展并一键创建到 Spotify")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.06))
+                .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.08))
             }
             .buttonStyle(NeoifyPressScaleButtonStyle())
         }

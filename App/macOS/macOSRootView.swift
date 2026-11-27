@@ -7,6 +7,7 @@ enum MacSidebarDestination: Hashable {
     case search
     case archive
     case snapshots
+    case aiAssistant
     case likedSongs
     case settings
     case playlist(SpotifyPlaylist)
@@ -63,6 +64,9 @@ struct macOSRootView: View {
 
                     Label("歌单快照", systemImage: "externaldrive.badge.timemachine")
                         .tag(MacSidebarDestination.snapshots)
+
+                    Label("AI 助手", systemImage: "sparkles")
+                        .tag(MacSidebarDestination.aiAssistant)
 
                     Label("设置", systemImage: "gearshape.fill")
                         .tag(MacSidebarDestination.settings)
@@ -229,6 +233,8 @@ struct macOSRootView: View {
             ListeningArchiveView(session: session)
         case .snapshots:
             SnapshotsOverviewView(session: session)
+        case .aiAssistant:
+            AIPlaylistBuilderView(session: session)
         case .likedSongs:
             LikedSongsDetailView(session: session)
         case .settings:

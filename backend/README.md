@@ -72,3 +72,11 @@ npm test
 | `GET` / `PUT` / `DELETE` | `/v1/sync/notes` | Bearer JWT | 单曲个人笔记与时间戳书签读写删 |
 | `GET` | `/v1/lyrics` | Bearer JWT | 后端 LRCLIB 缓存聚合 + 合并用户 `offset_ms`、自定义/双语歌词 |
 | `PUT` / `DELETE` | `/v1/lyrics/override` | Bearer JWT | 保存或重置用户单曲时间轴偏移、自定义歌词与双语歌词 |
+
+### Phase 5D：AI 音乐助手
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/v1/ai/status` | Bearer JWT | 查询服务端 AI 模型可用状态与当前模型名（零密钥暴露） |
+| `POST` | `/v1/ai/playlist-draft` | Bearer JWT | 结合个人听歌档案自然语言生成候选歌单草案 |
+| `POST` | `/v1/ai/insights` | Bearer JWT | 生成曲目/专辑创作背景、音乐风格与关联推荐（按 `spotify_uri + language` 持久化缓存） |

@@ -131,12 +131,12 @@ Neoify/
 │       ├── Package.swift
 │       ├── Sources/NeoifyCore/
 │       │   ├── Auth/                # PKCE 生成器、KeychainStore（支持共享访问组）、AuthManager (actor)
-│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore、ScrobbleReporter、ScrobbleService、PlaylistSnapshotService、SyncService、EnhancedLyricsService
+│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore、ScrobbleReporter、ScrobbleService、PlaylistSnapshotService、SyncService、EnhancedLyricsService、AIAssistantService
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
 │       │   ├── Models/              # DTO 与领域模型（Playlist, Track, AlbumDetail, Artist, PlaybackState, Device）
 │       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, CatalogService, LyricsService (LRCLIB)
 │       │   ├── Theme/               # RGBColor、ArtworkPalette、ArtworkPaletteExtractor（纯 CoreGraphics 封面动态取色）
-│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore, ListeningStatsStore, PlaylistSnapshotStore, CloudSyncStore (@Observable)
+│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore, ListeningStatsStore, PlaylistSnapshotStore, CloudSyncStore, AIAssistantStore (@Observable)
 │       │   └── Widget/              # WidgetPlaybackSnapshot、SharedWidgetSnapshotStore、WidgetPlaybackController、NeoifyDeepLink
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
 ├── backend/                         # TypeScript 自托管后端服务（Docker Compose）
@@ -154,7 +154,7 @@ Neoify/
 │           ├── snapshots/           # Phase 5B (已完成): 歌单内容哈希增量快照、任意两版本 Diff 与 JSON/Markdown 导出
 │           ├── sync/                # Phase 5C (已完成): 跨设备偏好、设备别名、歌单分组与单曲笔记/书签同步
 │           ├── lyrics/              # Phase 5C (已完成): LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
-│           └── ai/                  # Phase 5D (待开发): OpenAI-Compatible AI 建单与曲目背景解读
+│           └── ai/                  # Phase 5D (已完成): OpenAI-Compatible AI 建单与曲目/专辑背景解读（按 spotify_uri 缓存）
 └── App/
     ├── Shared/                      # iOS & macOS 共享 SwiftUI 层
     │   ├── NeoifyApp.swift          # @main 入口（挂载 WindowGroup、macOS MenuBarExtra、快捷键菜单、WidgetCenter 刷新与 Deep Link）
@@ -224,9 +224,9 @@ Neoify/
 4. **Liquid Glass 细节精修与微交互**：
    - 统一封装 `GlassEffectContainer` 光学融合控制组、`neoifyGlassCard` / `neoifyGlassPill` / `neoifyGlassCircle` 材质原语与 `PlayingEqualizerView` 动态音阶指示器，搭配封面播放缩放光晕、SF Symbols 替换/弹跳动效、数字过渡动画与 macOS 悬停微反馈。
 
-### 第五阶段（进行中：Neoify 自托管后端与账号体系）
+### 第五阶段（已完成：Neoify 自托管后端与账号体系）
 > [!NOTE]
-> 本阶段按 **5A → 5B → 5C → 5D** 顺序分步推进验收。后端作为客户端的可选增强层，严禁托管用户 Spotify Token 或中转 Spotify 播放控制流量。
+> 本阶段 **5A / 5B / 5C / 5D** 均已实现并完成自动化测试验证（5B/5C/5D 待人工综合验收）。后端作为客户端的可选增强层，严禁托管用户 Spotify Token 或中转 Spotify 播放控制流量。
 
 #### Phase 5A（已完成）：后端底座、Docker Compose 与 Neoify 账号体系
 1. **自托管服务端脚手架（`backend/`）**：
@@ -251,7 +251,7 @@ Neoify/
 2. **歌词增强中心**：
    - 后端代理并持久化缓存 LRCLIB 歌词结果，支持用户按曲目保存时间轴偏移校准（`offset_ms`）与自定义/双语翻译歌词，多端自动同步；后端未命中或未登录时无感回退直连 LRCLIB。
 
-#### Phase 5D：AI 音乐助手
+#### Phase 5D（已完成）：AI 音乐助手
 1. **服务端统一 LLM 封装**：
    - 通过 OpenAI-Compatible 接口对接模型服务，模型地址与 API Key 全部托管在服务端 `.env`，客户端零密钥暴露。
 2. **结合个人听歌档案的 AI 能力**：

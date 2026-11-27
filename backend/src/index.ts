@@ -9,6 +9,7 @@ import { DrizzleScrobbleRepository } from './modules/scrobbles/repository.js';
 import { DrizzleSnapshotRepository } from './modules/snapshots/repository.js';
 import { DrizzleSyncRepository } from './modules/sync/repository.js';
 import { DrizzleLyricsRepository } from './modules/lyrics/repository.js';
+import { DrizzleAIInsightsRepository } from './modules/ai/repository.js';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -26,6 +27,7 @@ async function bootstrap() {
     snapshotRepository: new DrizzleSnapshotRepository(database.db),
     syncRepository: new DrizzleSyncRepository(database.db),
     lyricsRepository: new DrizzleLyricsRepository(database.db),
+    aiInsightsRepository: new DrizzleAIInsightsRepository(database.db),
     appleVerifier: new RemoteAppleIdentityVerifier(config.appleAllowedAudiences),
   });
 

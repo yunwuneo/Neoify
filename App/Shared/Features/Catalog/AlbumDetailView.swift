@@ -9,6 +9,7 @@ struct AlbumDetailView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.neoifyNavigate) private var navigate
     @State private var trackForAddToPlaylist: SpotifyTrack?
+    @State private var showAIAlbumInsight = false
 
     private var catalogStore: CatalogStore { session.catalogStore }
     private var libraryStore: LibraryStore { session.libraryStore }
@@ -259,6 +260,19 @@ struct AlbumDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .navigationTitle(resolvedAlbum.name)
+        .toolbar {
+            if session.backendSession.isSignedIn, detail != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        HapticFeedbackManager.selection()
+                        showAIAlbumInsight = true
+                    } label: {
+                        Image(systemName: "sparkles")
+                    }
+                    .help("AI 专辑背景与风格解读")
+                }
+            }
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #else
@@ -273,6 +287,11 @@ struct AlbumDetailView: View {
         .trackArtworkPalette(url: resolvedAlbum.artworkURL, store: session.artworkPaletteStore)
         .sheet(item: $trackForAddToPlaylist) { track in
             AddToPlaylistSheet(session: session, track: track)
+        }
+        .sheet(isPresented: $showAIAlbumInsight) {
+            if let detail {
+                AIInsightSheetView(session: session, target: .album(detail))
+            }
         }
     }
 

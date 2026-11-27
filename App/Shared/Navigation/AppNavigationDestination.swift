@@ -9,6 +9,7 @@ enum AppNavigationDestination: Hashable {
     case listeningArchive
     case snapshotsOverview
     case playlistSnapshots(playlistID: String, playlistName: String)
+    case aiPlaylistBuilder
 }
 
 typealias NeoifyNavigateAction = @MainActor @Sendable (AppNavigationDestination) -> Void
@@ -46,6 +47,8 @@ extension View {
                     spotifyPlaylistID: playlistID,
                     playlistName: playlistName
                 )
+            case .aiPlaylistBuilder:
+                AIPlaylistBuilderView(session: session)
             }
         }
     }

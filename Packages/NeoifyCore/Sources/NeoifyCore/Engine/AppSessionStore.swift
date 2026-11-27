@@ -50,6 +50,7 @@ public final class AppSessionStore {
     public let listeningStatsStore: ListeningStatsStore
     public let playlistSnapshotStore: PlaylistSnapshotStore
     public let cloudSyncStore: CloudSyncStore
+    public let aiAssistantStore: AIAssistantStore
 
     private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
@@ -169,6 +170,12 @@ public final class AppSessionStore {
             syncService: syncService,
             isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
         )
+        let aiService = BackendAIAssistantService(apiClient: backendSession.apiClient)
+        let aiAssistantStore = AIAssistantStore(
+            aiService: aiService,
+            searchService: fallbackSearchService,
+            isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
+        )
 
         self.artworkPaletteStore = artworkPaletteStore
         self.backendSession = backendSession
@@ -176,6 +183,7 @@ public final class AppSessionStore {
         self.listeningStatsStore = listeningStatsStore
         self.playlistSnapshotStore = playlistSnapshotStore
         self.cloudSyncStore = cloudSyncStore
+        self.aiAssistantStore = aiAssistantStore
         self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,
@@ -187,11 +195,12 @@ public final class AppSessionStore {
         playerStore.attachScrobbleReporter(scrobbleReporter) { [weak listeningStatsStore] trackURI in
             Task { await listeningStatsStore?.loadTrackStat(for: trackURI) }
         }
-        backendSession.onAuthStateChanged = { [weak scrobbleReporter, weak listeningStatsStore, weak playlistSnapshotStore, weak cloudSyncStore, weak playerStore] signedIn in
+        backendSession.onAuthStateChanged = { [weak scrobbleReporter, weak listeningStatsStore, weak playlistSnapshotStore, weak cloudSyncStore, weak aiAssistantStore, weak playerStore] signedIn in
             if signedIn {
                 Task {
                     await scrobbleReporter?.flushPending()
                     _ = await cloudSyncStore?.pull(fullRefresh: true)
+                    await aiAssistantStore?.refreshStatus()
                     if let uri = playerStore?.currentTrack?.uri {
                         await listeningStatsStore?.loadTrackStat(for: uri, force: true)
                     }
@@ -200,6 +209,7 @@ public final class AppSessionStore {
                 listeningStatsStore?.clearState()
                 playlistSnapshotStore?.clearState()
                 cloudSyncStore?.clearState()
+                aiAssistantStore?.clearState()
             }
         }
     }

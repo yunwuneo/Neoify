@@ -37,8 +37,18 @@ import {
 } from './modules/lyrics/repository.js';
 import { createLyricsRoutes } from './modules/lyrics/routes.js';
 import { LyricsCenterService } from './modules/lyrics/service.js';
+import {
+  OpenAICompatibleLLMClient,
+  type LLMClient,
+} from './modules/ai/llm-client.js';
+import {
+  InMemoryAIInsightsRepository,
+  type AIInsightsRepository,
+} from './modules/ai/repository.js';
+import { createAIRoutes } from './modules/ai/routes.js';
+import { AIAssistantService } from './modules/ai/service.js';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 
 export interface CreateAppDependencies {
   config: AppConfig;
@@ -48,6 +58,8 @@ export interface CreateAppDependencies {
   syncRepository?: SyncRepository;
   lyricsRepository?: LyricsRepository;
   lrclibFetcher?: LrclibFetcher;
+  aiInsightsRepository?: AIInsightsRepository;
+  llmClient?: LLMClient;
   appleVerifier: AppleIdentityVerifier;
   enableLogger?: boolean;
   now?: () => Date;
@@ -91,12 +103,22 @@ export function createApp(deps: CreateAppDependencies) {
     now: deps.now,
   });
 
+  const llmClient =
+    deps.llmClient ??
+    new OpenAICompatibleLLMClient({
+      baseUrl: deps.config.aiBaseUrl,
+      apiKey: deps.config.aiApiKey,
+      model: deps.config.aiModel,
+      timeoutMs: deps.config.aiTimeoutMs,
+    });
+
   app.get('/health', (c) => {
     return c.json({
       status: 'ok',
       service: 'neoify-backend',
       version: APP_VERSION,
       appleSignInEnabled: authService.isAppleSignInEnabled,
+      aiAssistantEnabled: llmClient.isConfigured,
     });
   });
 
@@ -132,6 +154,14 @@ export function createApp(deps: CreateAppDependencies) {
     deps.now
   );
   app.route('/v1/lyrics', createLyricsRoutes(lyricsService, tokenService));
+
+  const aiService = new AIAssistantService(
+    llmClient,
+    deps.aiInsightsRepository ?? new InMemoryAIInsightsRepository(),
+    scrobbleService,
+    deps.now
+  );
+  app.route('/v1/ai', createAIRoutes(aiService, tokenService));
 
   app.notFound((c) => {
     return c.json(

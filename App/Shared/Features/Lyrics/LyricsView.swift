@@ -15,6 +15,7 @@ struct LyricsView: View {
 
     @State private var showEnhancementSheet = false
     @State private var showTrackNotesSheet = false
+    @State private var showAIInsightSheet = false
 
     private var resolvedStyle: StageStyle {
         if let stageStyle { return stageStyle }
@@ -43,6 +44,11 @@ struct LyricsView: View {
         .sheet(isPresented: $showTrackNotesSheet) {
             if let track = playerStore.currentTrack {
                 TrackNotesSheetView(session: session, track: track)
+            }
+        }
+        .sheet(isPresented: $showAIInsightSheet) {
+            if let track = playerStore.currentTrack {
+                AIInsightSheetView(session: session, target: .track(track))
             }
         }
     }
@@ -211,6 +217,18 @@ struct LyricsView: View {
                 .lineLimit(1)
             Spacer()
             if session.backendSession.isSignedIn {
+                Button {
+                    HapticFeedbackManager.selection()
+                    showAIInsightSheet = true
+                } label: {
+                    Image(systemName: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(accentColor)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(NeoifyPressScaleButtonStyle())
+                .help("AI 曲目背景与风格解读")
+
                 Button {
                     HapticFeedbackManager.selection()
                     showTrackNotesSheet = true

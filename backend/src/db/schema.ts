@@ -229,6 +229,38 @@ export const userLyricsOverrides = pgTable(
   ]
 );
 
+export interface AIRelatedRecommendationJson {
+  title: string;
+  artistName: string;
+  reason: string;
+}
+
+export const aiInsightsCache = pgTable(
+  'ai_insights_cache',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    spotifyUri: text('spotify_uri').notNull(),
+    entityType: text('entity_type').notNull(),
+    language: text('language').default('zh-CN').notNull(),
+    title: text('title').notNull(),
+    artistName: text('artist_name').notNull(),
+    summary: text('summary').notNull(),
+    background: text('background').notNull(),
+    musicalStyle: text('musical_style').notNull(),
+    moodTags: jsonb('mood_tags').$type<string[]>().default([]).notNull(),
+    relatedRecommendations: jsonb('related_recommendations')
+      .$type<AIRelatedRecommendationJson[]>()
+      .default([])
+      .notNull(),
+    model: text('model').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('ai_insights_cache_uri_lang_unique_idx').on(table.spotifyUri, table.language),
+  ]
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type RefreshTokenRow = typeof refreshTokens.$inferSelect;
@@ -243,3 +275,4 @@ export type UserSyncStateRow = typeof userSyncStates.$inferSelect;
 export type TrackNoteRow = typeof trackNotes.$inferSelect;
 export type LyricsCacheRow = typeof lyricsCache.$inferSelect;
 export type UserLyricsOverrideRow = typeof userLyricsOverrides.$inferSelect;
+export type AIInsightCacheRow = typeof aiInsightsCache.$inferSelect;

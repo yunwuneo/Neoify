@@ -22,6 +22,10 @@ const envSchema = z.object({
   CORS_ORIGINS: z.string().default('*'),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
   AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(1).default(30),
+  AI_BASE_URL: z.string().optional().default(''),
+  AI_API_KEY: z.string().optional().default(''),
+  AI_MODEL: z.string().optional().default('gpt-4.1-mini'),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(5000).max(120_000).default(45_000),
 });
 
 export interface AppConfig {
@@ -38,6 +42,10 @@ export interface AppConfig {
   corsOrigins: string[];
   authRateLimitWindowMs: number;
   authRateLimitMaxRequests: number;
+  aiBaseUrl?: string | null;
+  aiApiKey?: string | null;
+  aiModel?: string;
+  aiTimeoutMs?: number;
 }
 
 function parseCommaList(raw: string): string[] {
@@ -63,5 +71,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     corsOrigins: parseCommaList(parsed.CORS_ORIGINS),
     authRateLimitWindowMs: parsed.AUTH_RATE_LIMIT_WINDOW_MS,
     authRateLimitMaxRequests: parsed.AUTH_RATE_LIMIT_MAX_REQUESTS,
+    aiBaseUrl: parsed.AI_BASE_URL.trim() || null,
+    aiApiKey: parsed.AI_API_KEY.trim() || null,
+    aiModel: parsed.AI_MODEL.trim() || 'gpt-4.1-mini',
+    aiTimeoutMs: parsed.AI_TIMEOUT_MS,
   };
 }
