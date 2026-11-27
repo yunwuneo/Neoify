@@ -34,7 +34,9 @@ npm run typecheck
 npm test
 ```
 
-## Phase 5A API 端点一览
+## API 端点一览
+
+### Phase 5A：账号与认证
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -45,3 +47,18 @@ npm test
 | `POST` | `/v1/auth/refresh` | 无 | Refresh Token 轮换（含家族重放检测与自动吊销） |
 | `POST` | `/v1/auth/logout` | 可选 Bearer | 吊销当前会话（传 `refreshToken`）或全部设备会话（`allDevices: true`） |
 | `GET` | `/v1/auth/me` | Bearer JWT | 获取当前登录用户信息 |
+
+### Phase 5B：长期听歌档案与歌单防丢快照
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/v1/scrobbles` | Bearer JWT | 批量幂等上报听歌流水（按 `user_id + idempotency_key` 自动去重） |
+| `GET` | `/v1/scrobbles/stats` | Bearer JWT | 个人听歌档案统计（`period=day\|week\|month\|year\|all`，含热力图、Top 榜、首次发现时间） |
+| `GET` | `/v1/scrobbles/recent` | Bearer JWT | 最近听歌流水（附带单曲累计播放次数与首次发现时间） |
+| `GET` | `/v1/scrobbles/tracks/stats` | Bearer JWT | 单曲累计播放次数、听歌时长与首次发现时间查询 |
+| `GET` | `/v1/playlists/snapshots` | Bearer JWT | 已备份歌单概览列表 |
+| `POST` | `/v1/playlists/:spotifyId/snapshots` | Bearer JWT | 按 SHA-256 内容哈希增量上传歌单快照（内容无变化时自动去重） |
+| `GET` | `/v1/playlists/:spotifyId/snapshots` | Bearer JWT | 查询某歌单全部历史快照版本 |
+| `GET` | `/v1/playlists/:spotifyId/snapshots/diff` | Bearer JWT | 任意两版本 Diff（`?from=<id>&to=<id>`，含新增/移除/疑似下架曲目） |
+| `GET` | `/v1/playlists/:spotifyId/snapshots/:snapshotId` | Bearer JWT | 获取指定快照完整曲目明细 |
+| `GET` | `/v1/playlists/:spotifyId/snapshots/:snapshotId/export` | Bearer JWT | 导出快照（`?format=json\|markdown`） |

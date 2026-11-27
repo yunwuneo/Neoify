@@ -55,6 +55,8 @@ public final class PlayerStore {
     private let playbackCacheStore: (any PlaybackCacheStoring)?
     private let httpClient: (any HTTPClientProtocol)?
     private let onWidgetSnapshotChanged: (@Sendable () -> Void)?
+    private var scrobbleReporter: ScrobbleReporter?
+    private var onTrackChangedForArchive: (@MainActor (String?) -> Void)?
 
     private var pollingTask: Task<Void, Never>?
     private var seekDebounceTask: Task<Void, Never>?
@@ -71,6 +73,7 @@ public final class PlayerStore {
         widgetSnapshotStore: (any WidgetSnapshotStoring)? = nil,
         playbackCacheStore: (any PlaybackCacheStoring)? = nil,
         httpClient: (any HTTPClientProtocol)? = nil,
+        scrobbleReporter: ScrobbleReporter? = nil,
         onWidgetSnapshotChanged: (@Sendable () -> Void)? = nil
     ) {
         self.playerService = playerService
@@ -80,9 +83,18 @@ public final class PlayerStore {
         self.widgetSnapshotStore = widgetSnapshotStore
         self.playbackCacheStore = playbackCacheStore
         self.httpClient = httpClient
+        self.scrobbleReporter = scrobbleReporter
         self.onWidgetSnapshotChanged = onWidgetSnapshotChanged
         self.anchorInstant = clock.monotonicNow()
         restoreCachedPlayback()
+    }
+
+    public func attachScrobbleReporter(
+        _ reporter: ScrobbleReporter?,
+        onTrackChanged: (@MainActor (String?) -> Void)? = nil
+    ) {
+        self.scrobbleReporter = reporter
+        self.onTrackChangedForArchive = onTrackChanged
     }
 
     public var currentTrack: SpotifyTrack? {
@@ -178,11 +190,18 @@ public final class PlayerStore {
             if let state {
                 isNoActiveDevice = false
                 applyServerPlaybackState(state)
+                scrobbleReporter?.observePlayback(
+                    state: state,
+                    interpolatedProgressMs: state.progressMs
+                )
 
                 let newURI = state.item?.uri
                 let trackChanged = newURI != previousTrackURI
                 if trackChanged || isCurrentTrackSaved == nil {
                     await syncCurrentTrackSavedStatus(uri: newURI)
+                }
+                if trackChanged {
+                    onTrackChangedForArchive?(newURI)
                 }
                 if includeQueue || trackChanged {
                     await refreshQueue()
@@ -192,6 +211,7 @@ public final class PlayerStore {
             } else {
                 // HTTP 204 No Content: no active Connect playback session.
                 // Freeze and retain the last known track so the player stage remains populated.
+                scrobbleReporter?.observePlayback(state: nil, interpolatedProgressMs: nil)
                 if let liveState = playbackState, liveState.item != nil {
                     let frozenProgress = interpolatedProgressMs()
                     let frozenState = Self.makeCachedSnapshotState(from: liveState, progressMs: frozenProgress)
@@ -704,6 +724,7 @@ public final class PlayerStore {
         lastErrorMessage = nil
         scrubbingProgressMs = nil
         playbackCacheStore?.clear()
+        scrobbleReporter?.resetActiveSession()
         updateAnchor(progressMs: 0, isPlaying: false)
         publishWidgetSnapshot(isAuthenticated: false, forceReload: true)
     }

@@ -5,6 +5,8 @@ import { loadConfig } from './config.js';
 import { createDatabase, runMigrations } from './db/index.js';
 import { RemoteAppleIdentityVerifier } from './modules/auth/apple.js';
 import { DrizzleAuthRepository } from './modules/auth/repository.js';
+import { DrizzleScrobbleRepository } from './modules/scrobbles/repository.js';
+import { DrizzleSnapshotRepository } from './modules/snapshots/repository.js';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -18,6 +20,8 @@ async function bootstrap() {
   const app = createApp({
     config,
     authRepository: new DrizzleAuthRepository(database.db),
+    scrobbleRepository: new DrizzleScrobbleRepository(database.db),
+    snapshotRepository: new DrizzleSnapshotRepository(database.db),
     appleVerifier: new RemoteAppleIdentityVerifier(config.appleAllowedAudiences),
   });
 

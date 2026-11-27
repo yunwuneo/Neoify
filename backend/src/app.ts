@@ -9,12 +9,26 @@ import { TokenService } from './modules/auth/jwt.js';
 import type { AuthRepository } from './modules/auth/repository.js';
 import { createAuthRoutes } from './modules/auth/routes.js';
 import { AuthService } from './modules/auth/service.js';
+import {
+  InMemoryScrobbleRepository,
+  type ScrobbleRepository,
+} from './modules/scrobbles/repository.js';
+import { createScrobbleRoutes } from './modules/scrobbles/routes.js';
+import { ScrobbleService } from './modules/scrobbles/service.js';
+import {
+  InMemorySnapshotRepository,
+  type SnapshotRepository,
+} from './modules/snapshots/repository.js';
+import { createSnapshotRoutes } from './modules/snapshots/routes.js';
+import { SnapshotService } from './modules/snapshots/service.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 export interface CreateAppDependencies {
   config: AppConfig;
   authRepository: AuthRepository;
+  scrobbleRepository?: ScrobbleRepository;
+  snapshotRepository?: SnapshotRepository;
   appleVerifier: AppleIdentityVerifier;
   enableLogger?: boolean;
   now?: () => Date;
@@ -75,6 +89,17 @@ export function createApp(deps: CreateAppDependencies) {
 
   app.use('/v1/auth/*', authRateLimiter);
   app.route('/v1/auth', createAuthRoutes(authService, tokenService));
+
+  const scrobbleService = new ScrobbleService(
+    deps.scrobbleRepository ?? new InMemoryScrobbleRepository(),
+    deps.now
+  );
+  app.route('/v1/scrobbles', createScrobbleRoutes(scrobbleService, tokenService));
+
+  const snapshotService = new SnapshotService(
+    deps.snapshotRepository ?? new InMemorySnapshotRepository()
+  );
+  app.route('/v1/playlists', createSnapshotRoutes(snapshotService, tokenService));
 
   app.notFound((c) => {
     return c.json(

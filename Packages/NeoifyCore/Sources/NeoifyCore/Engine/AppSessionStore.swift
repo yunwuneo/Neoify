@@ -46,6 +46,9 @@ public final class AppSessionStore {
     public let catalogStore: CatalogStore
     public let artworkPaletteStore: ArtworkPaletteStore
     public let backendSession: BackendSessionStore
+    public let scrobbleReporter: ScrobbleReporter
+    public let listeningStatsStore: ListeningStatsStore
+    public let playlistSnapshotStore: PlaylistSnapshotStore
 
     private let clock: any NeoifyClock
     private var pendingAuthRequest: AuthorizationRequest?
@@ -130,8 +133,34 @@ public final class AppSessionStore {
             catalogService: CatalogService(apiClient: apiClient),
             searchService: fallbackSearchService
         )
-        self.artworkPaletteStore = artworkPaletteStore ?? ArtworkPaletteStore()
-        self.backendSession = backendSession ?? BackendSessionStore()
+        let artworkPaletteStore = artworkPaletteStore ?? ArtworkPaletteStore()
+        let backendSession = backendSession ?? BackendSessionStore()
+        let scrobbleService = BackendScrobbleService(apiClient: backendSession.apiClient)
+        let snapshotService = BackendPlaylistSnapshotService(apiClient: backendSession.apiClient)
+        let listeningStatsStore = ListeningStatsStore(
+            scrobbleService: scrobbleService,
+            isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
+        )
+        let scrobbleReporter = ScrobbleReporter(
+            scrobbleService: scrobbleService,
+            isUploadAllowed: { [weak backendSession] in backendSession?.isSignedIn ?? false },
+            clock: clock,
+            onScrobbleFlushed: { [weak listeningStatsStore, weak playerStore] in
+                guard let listeningStatsStore, let uri = playerStore?.currentTrack?.uri else { return }
+                Task { await listeningStatsStore.loadTrackStat(for: uri, force: true) }
+            }
+        )
+        let playlistSnapshotStore = PlaylistSnapshotStore(
+            snapshotService: snapshotService,
+            playlistService: PlaylistService(apiClient: apiClient),
+            isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
+        )
+
+        self.artworkPaletteStore = artworkPaletteStore
+        self.backendSession = backendSession
+        self.scrobbleReporter = scrobbleReporter
+        self.listeningStatsStore = listeningStatsStore
+        self.playlistSnapshotStore = playlistSnapshotStore
         self.clock = clock
         self.clientIDStatus = ResolvedClientID(
             clientID: nil,
@@ -139,6 +168,23 @@ public final class AppSessionStore {
             keychainOverrideValue: nil,
             buildDefaultValue: nil
         )
+
+        playerStore.attachScrobbleReporter(scrobbleReporter) { [weak listeningStatsStore] trackURI in
+            Task { await listeningStatsStore?.loadTrackStat(for: trackURI) }
+        }
+        backendSession.onAuthStateChanged = { [weak scrobbleReporter, weak listeningStatsStore, weak playlistSnapshotStore, weak playerStore] signedIn in
+            if signedIn {
+                Task {
+                    await scrobbleReporter?.flushPending()
+                    if let uri = playerStore?.currentTrack?.uri {
+                        await listeningStatsStore?.loadTrackStat(for: uri, force: true)
+                    }
+                }
+            } else {
+                listeningStatsStore?.clearState()
+                playlistSnapshotStore?.clearState()
+            }
+        }
     }
 
     public var currentUser: SpotifyUser? {

@@ -16,6 +16,7 @@ struct PlaylistsListView: View {
     @AppStorage(NeoifyPreferencesKey.libraryGridLayout) private var isGridLayout = true
     @AppStorage(NeoifyPreferencesKey.dynamicAmbientEnabled) private var dynamicAmbientEnabled = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.neoifyNavigate) private var navigate
 
     @State private var showCreatePlaylist = false
     @State private var sortMode: SortMode = .original
@@ -55,6 +56,7 @@ struct PlaylistsListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 likedSongsHeroCard
+                backendEnhancementShortcuts
 
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
@@ -172,6 +174,58 @@ struct PlaylistsListView: View {
             if libraryStore.savedTracksTotal == nil {
                 await libraryStore.loadSavedTracks(reset: true)
             }
+        }
+    }
+
+    private var backendEnhancementShortcuts: some View {
+        HStack(spacing: 12) {
+            Button {
+                HapticFeedbackManager.selection()
+                navigate?(.listeningArchive)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("听歌档案")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text(session.backendSession.isSignedIn ? "统计与热力图" : "登录后端开启")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.06))
+            }
+            .buttonStyle(NeoifyPressScaleButtonStyle())
+
+            Button {
+                HapticFeedbackManager.selection()
+                navigate?(.snapshotsOverview)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "externaldrive.badge.timemachine")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("歌单快照")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Text("防丢备份与 Diff")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .neoifyGlassCard(cornerRadius: 16, tint: accentColor.opacity(0.06))
+            }
+            .buttonStyle(NeoifyPressScaleButtonStyle())
         }
     }
 

@@ -6,6 +6,9 @@ enum AppNavigationDestination: Hashable {
     case playlist(SpotifyPlaylist)
     case album(SpotifyAlbum)
     case artist(SpotifyArtist)
+    case listeningArchive
+    case snapshotsOverview
+    case playlistSnapshots(playlistID: String, playlistName: String)
 }
 
 typealias NeoifyNavigateAction = @MainActor @Sendable (AppNavigationDestination) -> Void
@@ -33,6 +36,16 @@ extension View {
                 AlbumDetailView(session: session, album: album)
             case .artist(let artist):
                 ArtistDetailView(session: session, artist: artist)
+            case .listeningArchive:
+                ListeningArchiveView(session: session)
+            case .snapshotsOverview:
+                SnapshotsOverviewView(session: session)
+            case .playlistSnapshots(let playlistID, let playlistName):
+                PlaylistSnapshotsView(
+                    session: session,
+                    spotifyPlaylistID: playlistID,
+                    playlistName: playlistName
+                )
             }
         }
     }

@@ -200,6 +200,27 @@ struct SettingsView: View {
                 }
                 .disabled(backendSession.isBusy)
 
+                LabeledContent("离线听歌待同步队列") {
+                    HStack(spacing: 8) {
+                        Text("\(session.scrobbleReporter.pendingCount) 条")
+                            .monospacedDigit()
+                            .foregroundStyle(session.scrobbleReporter.pendingCount > 0 ? .orange : .secondary)
+                        if session.scrobbleReporter.pendingCount > 0 {
+                            Button("立即同步") {
+                                Task {
+                                    let count = await session.scrobbleReporter.flushPending()
+                                    if count > 0 {
+                                        session.showFeedback("已上传 \(count) 条听歌记录", systemImage: "icloud.and.arrow.up")
+                                    }
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(session.scrobbleReporter.isFlushing)
+                        }
+                    }
+                }
+
                 Button(role: .destructive) {
                     showBackendSignOutConfirmation = true
                 } label: {

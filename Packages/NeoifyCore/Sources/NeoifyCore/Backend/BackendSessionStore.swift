@@ -19,6 +19,7 @@ public final class BackendSessionStore {
 
     public let authManager: BackendAuthManager
     public let apiClient: any BackendAPIClientProtocol
+    public var onAuthStateChanged: (@MainActor (Bool) -> Void)?
 
     public convenience init(
         keychain: any KeychainStoring = SystemKeychainStore(),
@@ -87,6 +88,7 @@ public final class BackendSessionStore {
 
             let user = try await apiClient.fetchCurrentUser()
             phase = .signedIn(user)
+            onAuthStateChanged?(true)
         } catch let error as BackendError {
             switch error {
             case .unauthenticated, .tokenRefreshFailed:
@@ -175,6 +177,7 @@ public final class BackendSessionStore {
                 deviceName: deviceName
             )
             phase = .signedIn(response.user)
+            onAuthStateChanged?(true)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -199,6 +202,7 @@ public final class BackendSessionStore {
                 deviceName: deviceName
             )
             phase = .signedIn(response.user)
+            onAuthStateChanged?(true)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -225,6 +229,7 @@ public final class BackendSessionStore {
                 deviceName: deviceName
             )
             phase = .signedIn(response.user)
+            onAuthStateChanged?(true)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -264,6 +269,7 @@ public final class BackendSessionStore {
 
         try? await authManager.logout(allDevices: allDevices)
         phase = serverStatus.isConfigured ? .signedOut : .unconfigured
+        onAuthStateChanged?(false)
     }
 
     public func clearError() {

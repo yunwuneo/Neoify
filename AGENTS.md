@@ -131,12 +131,12 @@ Neoify/
 │       ├── Package.swift
 │       ├── Sources/NeoifyCore/
 │       │   ├── Auth/                # PKCE 生成器、KeychainStore（支持共享访问组）、AuthManager (actor)
-│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore（Phase 5B+ 追加 ScrobbleReporter）
+│       │   ├── Backend/             # BackendConfiguration、BackendAuthManager (actor)、BackendAPIClient、BackendSessionStore、ScrobbleReporter、ScrobbleService、PlaylistSnapshotService
 │       │   ├── Networking/          # HTTPClient、SpotifyEndpoint (2026)、429/401 拦截器
 │       │   ├── Models/              # DTO 与领域模型（Playlist, Track, AlbumDetail, Artist, PlaybackState, Device）
 │       │   ├── Services/            # PlayerService, PlaylistService, LibraryService, SearchService, CatalogService, LyricsService (LRCLIB)
 │       │   ├── Theme/               # RGBColor、ArtworkPalette、ArtworkPaletteExtractor（纯 CoreGraphics 封面动态取色）
-│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore (@Observable)
+│       │   ├── Engine/              # AppSessionStore, PlayerStore, LibraryStore, SearchStore, CatalogStore, LyricsStore, ArtworkPaletteStore, ListeningStatsStore, PlaylistSnapshotStore (@Observable)
 │       │   └── Widget/              # WidgetPlaybackSnapshot、SharedWidgetSnapshotStore、WidgetPlaybackController、NeoifyDeepLink
 │       └── Tests/NeoifyCoreTests/   # Swift Testing 单元测试套件
 ├── backend/                         # TypeScript 自托管后端服务（Docker Compose）
@@ -150,8 +150,8 @@ Neoify/
 │       ├── middleware/              # Bearer JWT 鉴权、限流与统一错误处理
 │       └── modules/
 │           ├── auth/                # Phase 5A (已完成): 邮箱注册/登录、Sign in with Apple、Refresh 轮换、登出、/me
-│           ├── scrobbles/           # Phase 5B (待开发): 听歌流水批量上报与多维度统计查询
-│           ├── snapshots/           # Phase 5B (待开发): 歌单内容哈希快照与版本 Diff
+│           ├── scrobbles/           # Phase 5B (已完成): 听歌流水批量幂等上报与多维度统计/热力图查询
+│           ├── snapshots/           # Phase 5B (已完成): 歌单内容哈希增量快照、任意两版本 Diff 与 JSON/Markdown 导出
 │           ├── sync/                # Phase 5C (待开发): 跨设备偏好、设备别名、歌单分组与单曲笔记同步
 │           ├── lyrics/              # Phase 5C (待开发): LRCLIB 缓存聚合、offset_ms 校准与自定义/双语歌词
 │           └── ai/                  # Phase 5D (待开发): OpenAI-Compatible AI 建单与曲目背景解读
@@ -237,7 +237,7 @@ Neoify/
 3. **客户端底座接入**：
    - `NeoifyCore` 新增 `Backend/` 模块（`BackendConfiguration`、`BackendAuthManager` actor 单飞刷新、`BackendAPIClient`），凭证统一存入 Keychain；设置页支持配置后端地址、邮箱登录与 Sign in with Apple。
 
-#### Phase 5B：长期听歌档案与歌单防丢快照
+#### Phase 5B（已完成）：长期听歌档案与歌单防丢快照
 1. **端侧无感上报（Scrobbling）**：
    - 在 `PlayerStore` 中挂载 `ScrobbleReporter`：曲目连续播放达到阈值（≥ 30 秒或 ≥ 50% 时长）后生成带幂等键（`track_uri + started_at`）的记录写入本地离线队列，批量 `POST /v1/scrobbles` 上报，零额外 Spotify API 配额消耗，弱网/服务端重启自动重试。
 2. **个人音乐档案与统计**：

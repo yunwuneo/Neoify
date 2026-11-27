@@ -7,6 +7,7 @@ struct PlaylistDetailView: View {
 
     @AppStorage(NeoifyPreferencesKey.dynamicAmbientEnabled) private var dynamicAmbientEnabled = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.neoifyNavigate) private var navigate
     @State private var trackForAddToPlaylist: SpotifyTrack?
 
     private var libraryStore: LibraryStore { session.libraryStore }
@@ -166,6 +167,20 @@ struct PlaylistDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .navigationTitle(resolvedPlaylist.name)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    HapticFeedbackManager.selection()
+                    navigate?(.playlistSnapshots(
+                        playlistID: resolvedPlaylist.id,
+                        playlistName: resolvedPlaylist.name
+                    ))
+                } label: {
+                    Image(systemName: "externaldrive.badge.timemachine")
+                }
+                .help("歌单防丢快照与版本对比")
+            }
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #else

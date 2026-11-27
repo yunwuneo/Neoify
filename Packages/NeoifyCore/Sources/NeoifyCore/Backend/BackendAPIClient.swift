@@ -17,6 +17,13 @@ public protocol BackendAPIClientProtocol: Sendable {
         body: Data?,
         requiresAuth: Bool
     ) async throws
+    func sendRaw(
+        path: String,
+        method: HTTPMethod,
+        queryItems: [URLQueryItem],
+        body: Data?,
+        requiresAuth: Bool
+    ) async throws -> Data
 }
 
 public extension BackendAPIClientProtocol {
@@ -44,6 +51,22 @@ public extension BackendAPIClientProtocol {
         requiresAuth: Bool = true
     ) async throws {
         try await sendVoid(
+            path: path,
+            method: method,
+            queryItems: queryItems,
+            body: body,
+            requiresAuth: requiresAuth
+        )
+    }
+
+    func sendRaw(
+        path: String,
+        method: HTTPMethod = .get,
+        queryItems: [URLQueryItem] = [],
+        body: Data? = nil,
+        requiresAuth: Bool = true
+    ) async throws -> Data {
+        try await sendRaw(
             path: path,
             method: method,
             queryItems: queryItems,
@@ -119,6 +142,23 @@ public final class BackendAPIClient: BackendAPIClientProtocol, Sendable {
             body: body,
             requiresAuth: requiresAuth
         )
+    }
+
+    public func sendRaw(
+        path: String,
+        method: HTTPMethod,
+        queryItems: [URLQueryItem],
+        body: Data?,
+        requiresAuth: Bool
+    ) async throws -> Data {
+        let response = try await performRequest(
+            path: path,
+            method: method,
+            queryItems: queryItems,
+            body: body,
+            requiresAuth: requiresAuth
+        )
+        return response.body
     }
 
     private func performRequest(

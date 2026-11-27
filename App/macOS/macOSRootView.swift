@@ -5,6 +5,8 @@ import SwiftUI
 enum MacSidebarDestination: Hashable {
     case nowPlaying
     case search
+    case archive
+    case snapshots
     case likedSongs
     case settings
     case playlist(SpotifyPlaylist)
@@ -55,6 +57,12 @@ struct macOSRootView: View {
 
                     Label("搜索", systemImage: "magnifyingglass")
                         .tag(MacSidebarDestination.search)
+
+                    Label("听歌档案", systemImage: "chart.bar.xaxis")
+                        .tag(MacSidebarDestination.archive)
+
+                    Label("歌单快照", systemImage: "externaldrive.badge.timemachine")
+                        .tag(MacSidebarDestination.snapshots)
 
                     Label("设置", systemImage: "gearshape.fill")
                         .tag(MacSidebarDestination.settings)
@@ -217,6 +225,10 @@ struct macOSRootView: View {
             SearchView(session: session) { playlist in
                 detailPath.append(AppNavigationDestination.playlist(playlist))
             }
+        case .archive:
+            ListeningArchiveView(session: session)
+        case .snapshots:
+            SnapshotsOverviewView(session: session)
         case .likedSongs:
             LikedSongsDetailView(session: session)
         case .settings:
