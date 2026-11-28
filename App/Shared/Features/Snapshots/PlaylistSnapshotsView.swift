@@ -32,6 +32,10 @@ struct PlaylistSnapshotsView: View {
         session.libraryStore.playlists.first(where: { $0.id == spotifyPlaylistID })
     }
 
+    private var canCreateSnapshot: Bool {
+        session.likedSongsSnapshotID == spotifyPlaylistID || matchingPlaylist != nil
+    }
+
     private var accentColor: Color {
         session.artworkPaletteStore
             .palette(for: matchingPlaylist?.artworkURL ?? snapshots.first?.artworkURL)
@@ -44,8 +48,8 @@ struct PlaylistSnapshotsView: View {
                 if !backendSession.isSignedIn {
                     unauthenticatedCard
                 } else {
-                    if let playlist = matchingPlaylist {
-                        backupActionCard(for: playlist)
+                    if canCreateSnapshot {
+                        backupActionCard
                     }
 
                     if let error = snapshotStore.errorMessage {
@@ -80,18 +84,20 @@ struct PlaylistSnapshotsView: View {
                 }
             }
         }
-        .task(id: spotifyPlaylistID) {
-            await reloadAll()
+        .task(id: backendSession.isSignedIn ? spotifyPlaylistID : nil) {
+            if backendSession.isSignedIn {
+                await reloadAll()
+            }
         }
         .sheet(item: $exportedContent) { payload in
             exportPreviewSheet(payload)
         }
     }
 
-    private func backupActionCard(for playlist: SpotifyPlaylist) -> some View {
+    private var backupActionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("增量歌单备份", systemImage: "externaldrive.badge.timemachine")
+                Label("增量备份", systemImage: "externaldrive.badge.timemachine")
                     .font(.headline)
                 Spacer()
                 if let latest = snapshots.first {
@@ -104,7 +110,7 @@ struct PlaylistSnapshotsView: View {
                 }
             }
 
-            Text("客户端将分页拉取当前歌单全部曲目，按 SHA-256 内容哈希增量上传；若曲目与上次备份完全一致则自动去重。")
+            Text("备份会读取全部曲目。曲目内容与上次备份一致时，将沿用最新版本。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -112,7 +118,7 @@ struct PlaylistSnapshotsView: View {
                 .textFieldStyle(.roundedBorder)
 
             Button {
-                Task { await createIncrementalBackup(for: playlist) }
+                Task { await createIncrementalBackup() }
             } label: {
                 HStack(spacing: 8) {
                     if snapshotStore.isCreatingSnapshot {
@@ -304,7 +310,7 @@ struct PlaylistSnapshotsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 28)
             } else if snapshots.isEmpty {
-                Text("该歌单尚未创建防丢快照，点击上方按钮即可生成首个版本。")
+                Text(canCreateSnapshot ? "点击上方按钮创建首个快照。" : "暂无历史快照。")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -443,19 +449,26 @@ struct PlaylistSnapshotsView: View {
         }
     }
 
-    private func createIncrementalBackup(for playlist: SpotifyPlaylist) async {
+    private func createIncrementalBackup() async {
         let trimmedNote = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let result = await snapshotStore.createSnapshot(
-            for: playlist,
-            note: trimmedNote.isEmpty ? nil : trimmedNote
-        ) {
+        let note = trimmedNote.isEmpty ? nil : trimmedNote
+        let result: PlaylistSnapshotCreateResponse?
+        if session.likedSongsSnapshotID == spotifyPlaylistID, let user = session.currentUser {
+            result = await snapshotStore.createLikedSongsSnapshot(for: user.id, note: note)
+        } else if let playlist = matchingPlaylist {
+            result = await snapshotStore.createSnapshot(for: playlist, note: note)
+        } else {
+            return
+        }
+
+        if let result {
             noteDraft = ""
             if result.created {
                 HapticFeedbackManager.success()
-                session.showFeedback("已创建歌单快照 v\(result.snapshot.version)", systemImage: "checkmark.circle.fill")
+                session.showFeedback("已创建快照 v\(result.snapshot.version)", systemImage: "checkmark.circle.fill")
             } else {
                 HapticFeedbackManager.selection()
-                session.showFeedback("歌单内容无变化，已沿用最新快照 v\(result.snapshot.version)", systemImage: "equal.circle.fill")
+                session.showFeedback("曲目内容无变化，已沿用最新快照 v\(result.snapshot.version)", systemImage: "equal.circle.fill")
             }
             syncDefaultDiffSelection()
             if snapshots.count >= 2 {

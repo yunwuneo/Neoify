@@ -6,6 +6,7 @@ struct LikedSongsDetailView: View {
 
     @AppStorage(NeoifyPreferencesKey.dynamicAmbientEnabled) private var dynamicAmbientEnabled = true
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.neoifyNavigate) private var navigate
     @State private var trackForAddToPlaylist: SpotifyTrack?
 
     private var libraryStore: LibraryStore { session.libraryStore }
@@ -152,6 +153,23 @@ struct LikedSongsDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .navigationTitle("我点赞的歌曲")
+        .toolbar {
+            if let navigate, let snapshotID = session.likedSongsSnapshotID {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        HapticFeedbackManager.selection()
+                        navigate(.playlistSnapshots(
+                            playlistID: snapshotID,
+                            playlistName: PlaylistSnapshotStore.likedSongsName
+                        ))
+                    } label: {
+                        Label("防丢快照", systemImage: "externaldrive.badge.timemachine")
+                            .labelStyle(.iconOnly)
+                    }
+                    .help("防丢快照与版本对比")
+                }
+            }
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #else

@@ -253,9 +253,17 @@ public struct PlaylistSnapshotTrackPayload: Codable, Sendable, Equatable {
 
     public static func from(playlistItem: SpotifyPlaylistItem) -> PlaylistSnapshotTrackPayload? {
         guard let track = playlistItem.item else { return nil }
+        return from(track: track, addedAt: playlistItem.addedAt)
+    }
+
+    static func from(savedTrack: SpotifySavedTrack) -> PlaylistSnapshotTrackPayload {
+        from(track: savedTrack.track, addedAt: savedTrack.addedAt)
+    }
+
+    private static func from(track: SpotifyTrack, addedAt: String?) -> PlaylistSnapshotTrackPayload {
         let trimmedName = track.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let available = !(track.isLocal ?? false) && !trimmedName.isEmpty
-        let parsedAddedAt = playlistItem.addedAt.flatMap { raw -> Date? in
+        let parsedAddedAt = addedAt.flatMap { raw -> Date? in
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             if let date = formatter.date(from: raw) { return date }

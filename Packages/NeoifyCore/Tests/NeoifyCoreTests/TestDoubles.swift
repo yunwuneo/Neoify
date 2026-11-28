@@ -195,12 +195,16 @@ actor MockPlayerService: PlayerServicing {
 }
 
 actor MockLibraryService: LibraryServicing {
-    var savedTracksPage = SpotifyPaging<SpotifySavedTrack>(items: [], total: 0)
+    let savedTracksPages: [Int: Result<SpotifyPaging<SpotifySavedTrack>, SpotifyError>]
     var savedMap: [String: Bool] = [:]
     var saveError: Error?
     var removeError: Error?
     private(set) var savedCalls: [[String]] = []
     private(set) var removedCalls: [[String]] = []
+
+    init(savedTracksPages: [Int: Result<SpotifyPaging<SpotifySavedTrack>, SpotifyError>] = [:]) {
+        self.savedTracksPages = savedTracksPages
+    }
 
     func setSavedMap(_ map: [String: Bool]) {
         savedMap = map
@@ -211,7 +215,7 @@ actor MockLibraryService: LibraryServicing {
     }
 
     func fetchSavedTracks(limit: Int, offset: Int) async throws -> SpotifyPaging<SpotifySavedTrack> {
-        savedTracksPage
+        try savedTracksPages[offset]?.get() ?? SpotifyPaging(items: [], total: 0)
     }
 
     func checkSaved(uris: [String]) async throws -> [String: Bool] {

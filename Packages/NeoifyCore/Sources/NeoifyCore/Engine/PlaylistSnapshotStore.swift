@@ -1,9 +1,17 @@
+import CryptoKit
 import Foundation
 import Observation
 
 @MainActor
 @Observable
 public final class PlaylistSnapshotStore {
+    public static let likedSongsName = "我点赞的歌曲"
+
+    public nonisolated static func likedSongsSnapshotID(for spotifyUserID: String) -> String {
+        let digest = SHA256.hash(data: Data(spotifyUserID.utf8))
+        return "liked-songs-" + digest.map { String(format: "%02x", $0) }.joined()
+    }
+
     public private(set) var overviews: [PlaylistSnapshotOverview] = []
     public private(set) var snapshotsByPlaylistID: [String: [PlaylistSnapshotSummary]] = [:]
     public private(set) var currentDiff: PlaylistSnapshotDiff?
@@ -16,15 +24,18 @@ public final class PlaylistSnapshotStore {
 
     private let snapshotService: any PlaylistSnapshotServicing
     private let playlistService: any PlaylistServicing
+    private let libraryService: any LibraryServicing
     private let isBackendSignedIn: @MainActor () -> Bool
 
     public init(
         snapshotService: any PlaylistSnapshotServicing,
         playlistService: any PlaylistServicing,
+        libraryService: any LibraryServicing,
         isBackendSignedIn: @escaping @MainActor () -> Bool
     ) {
         self.snapshotService = snapshotService
         self.playlistService = playlistService
+        self.libraryService = libraryService
         self.isBackendSignedIn = isBackendSignedIn
     }
 
@@ -68,6 +79,35 @@ public final class PlaylistSnapshotStore {
         note: String? = nil,
         force: Bool = false
     ) async -> PlaylistSnapshotCreateResponse? {
+        await createSnapshot(
+            id: playlist.id,
+            name: playlist.name,
+            playlist: playlist,
+            note: note,
+            force: force
+        )
+    }
+
+    public func createLikedSongsSnapshot(
+        for spotifyUserID: String,
+        note: String? = nil
+    ) async -> PlaylistSnapshotCreateResponse? {
+        await createSnapshot(
+            id: Self.likedSongsSnapshotID(for: spotifyUserID),
+            name: Self.likedSongsName,
+            note: note,
+            force: false
+        )
+    }
+
+    private func createSnapshot(
+        id: String,
+        name: String,
+        playlist: SpotifyPlaylist? = nil,
+        note: String?,
+        force: Bool
+    ) async -> PlaylistSnapshotCreateResponse? {
+        guard !isCreatingSnapshot else { return nil }
         guard isBackendSignedIn() else {
             errorMessage = BackendError.unauthenticated.localizedDescription
             return nil
@@ -78,19 +118,24 @@ public final class PlaylistSnapshotStore {
         defer { isCreatingSnapshot = false }
 
         do {
-            let allTracks = try await fetchAllPlaylistTracks(playlistID: playlist.id)
+            let allTracks: [PlaylistSnapshotTrackPayload]
+            if let playlist {
+                allTracks = try await fetchAllPlaylistTracks(playlistID: playlist.id)
+            } else {
+                allTracks = try await fetchAllLikedSongs()
+            }
             let result = try await snapshotService.createSnapshot(
-                spotifyPlaylistID: playlist.id,
-                playlistName: playlist.name,
-                playlistDescription: playlist.description,
-                artworkURL: playlist.artworkURL?.absoluteString,
-                spotifySnapshotID: playlist.snapshotID,
+                spotifyPlaylistID: id,
+                playlistName: name,
+                playlistDescription: playlist?.description,
+                artworkURL: playlist?.artworkURL?.absoluteString,
+                spotifySnapshotID: playlist?.snapshotID,
                 note: note,
                 force: force,
                 items: allTracks
             )
 
-            await loadSnapshots(for: playlist.id)
+            await loadSnapshots(for: id)
             await loadOverviews()
             return result
         } catch {
@@ -151,6 +196,35 @@ public final class PlaylistSnapshotStore {
         snapshotsByPlaylistID = [:]
         currentDiff = nil
         errorMessage = nil
+    }
+
+    private func fetchAllLikedSongs() async throws -> [PlaylistSnapshotTrackPayload] {
+        let trackLimit = 10_000 // Matches the backend snapshot payload limit.
+        var tracks: [PlaylistSnapshotTrackPayload] = []
+
+        while true {
+            let page = try await libraryService.fetchSavedTracks(limit: 50, offset: tracks.count)
+            let endOffset = tracks.count + page.items.count
+            let hasMore = page.next?.isEmpty == false || (page.total ?? 0) > endOffset
+            guard (page.total ?? 0) <= trackLimit,
+                  endOffset <= trackLimit,
+                  !hasMore || endOffset < trackLimit else {
+                throw SnapshotError.likedSongsLimitExceeded
+            }
+            if hasMore && page.items.isEmpty {
+                throw SpotifyError.decodingFailed("收藏库分页缺少曲目，请重新备份。")
+            }
+            tracks.append(contentsOf: page.items.map(PlaylistSnapshotTrackPayload.from(savedTrack:)))
+            if !hasMore { return tracks }
+        }
+    }
+
+    private enum SnapshotError: LocalizedError {
+        case likedSongsLimitExceeded
+
+        var errorDescription: String? {
+            "点赞歌曲超过单个快照支持的 10,000 首上限，未保存快照。"
+        }
     }
 
     private func fetchAllPlaylistTracks(playlistID: String) async throws -> [PlaylistSnapshotTrackPayload] {

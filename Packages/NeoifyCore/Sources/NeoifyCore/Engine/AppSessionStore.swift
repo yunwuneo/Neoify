@@ -163,6 +163,7 @@ public final class AppSessionStore {
         let playlistSnapshotStore = PlaylistSnapshotStore(
             snapshotService: snapshotService,
             playlistService: PlaylistService(apiClient: apiClient),
+            libraryService: LibraryService(apiClient: apiClient),
             isBackendSignedIn: { [weak backendSession] in backendSession?.isSignedIn ?? false }
         )
         let syncService = BackendSyncService(apiClient: backendSession.apiClient)
@@ -219,6 +220,10 @@ public final class AppSessionStore {
             return user
         }
         return nil
+    }
+
+    public var likedSongsSnapshotID: String? {
+        currentUser.map { PlaylistSnapshotStore.likedSongsSnapshotID(for: $0.id) }
     }
 
     public func bootstrap() async {

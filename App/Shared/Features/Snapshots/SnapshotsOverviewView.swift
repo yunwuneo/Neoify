@@ -30,7 +30,7 @@ struct SnapshotsOverviewView: View {
                 } else {
                     if !snapshotStore.overviews.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("已备份歌单（\(snapshotStore.overviews.count)）")
+                            Text("已备份（\(snapshotStore.overviews.count)）")
                                 .font(.headline)
 
                             ForEach(snapshotStore.overviews) { overview in
@@ -42,9 +42,9 @@ struct SnapshotsOverviewView: View {
                             Image(systemName: "externaldrive.badge.timemachine")
                                 .font(.system(size: 36, weight: .light))
                                 .foregroundStyle(.secondary)
-                            Text("还没有歌单防丢快照")
+                            Text("还没有防丢快照")
                                 .font(.headline)
-                            Text("在下方选择一个你的歌单立即创建首次快照，或在任意歌单详情页右上角点击快照图标备份。")
+                            Text("在下方选择「我点赞的歌曲」或歌单，即可创建首次快照。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -54,16 +54,28 @@ struct SnapshotsOverviewView: View {
                         .padding(24)
                         .neoifyGlassCard(cornerRadius: 18)
                     }
+                }
 
+                if backendSession.isSignedIn, let likedSongsID = session.likedSongsSnapshotID {
                     let editablePlaylists = session.libraryStore.editablePlaylists(for: session.currentUser?.id)
-                    if !editablePlaylists.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("快速备份我的歌单")
-                                .font(.headline)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("快速备份")
+                            .font(.headline)
 
-                            ForEach(editablePlaylists.prefix(12)) { playlist in
-                                quickBackupRow(playlist)
-                            }
+                        quickBackupRow(
+                            playlistID: likedSongsID,
+                            name: PlaylistSnapshotStore.likedSongsName,
+                            count: session.libraryStore.savedTracksTotal,
+                            placeholderSymbol: "heart.fill"
+                        )
+
+                        ForEach(editablePlaylists.prefix(12)) { playlist in
+                            quickBackupRow(
+                                playlistID: playlist.id,
+                                name: playlist.name,
+                                artworkURL: playlist.artworkURL,
+                                count: playlist.knownItemCount
+                            )
                         }
                     }
                 }
@@ -87,7 +99,7 @@ struct SnapshotsOverviewView: View {
         .refreshable {
             await snapshotStore.loadOverviews()
         }
-        .task {
+        .task(id: backendSession.isSignedIn) {
             if backendSession.isSignedIn {
                 await snapshotStore.loadOverviews()
             }
@@ -128,16 +140,22 @@ struct SnapshotsOverviewView: View {
         }
     }
 
-    private func quickBackupRow(_ playlist: SpotifyPlaylist) -> some View {
+    private func quickBackupRow(
+        playlistID: String,
+        name: String,
+        artworkURL: URL? = nil,
+        count: Int?,
+        placeholderSymbol: String = "music.note.list"
+    ) -> some View {
         HStack(spacing: 12) {
-            ArtworkView(url: playlist.artworkURL, cornerRadius: 8, placeholderSymbol: "music.note.list")
+            ArtworkView(url: artworkURL, cornerRadius: 8, placeholderSymbol: placeholderSymbol)
                 .frame(width: 42, height: 42)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(playlist.name)
+                Text(name)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
-                if let count = playlist.knownItemCount {
+                if let count {
                     Text("\(count) 首曲目")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -147,10 +165,11 @@ struct SnapshotsOverviewView: View {
             Spacer(minLength: 8)
 
             Button("备份 / 管理") {
-                navigate?(.playlistSnapshots(playlistID: playlist.id, playlistName: playlist.name))
+                navigate?(.playlistSnapshots(playlistID: playlistID, playlistName: name))
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .accessibilityLabel("备份或管理\(name)")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

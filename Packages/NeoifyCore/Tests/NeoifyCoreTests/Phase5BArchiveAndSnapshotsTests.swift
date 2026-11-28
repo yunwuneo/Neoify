@@ -340,6 +340,7 @@ struct Phase5BArchiveAndSnapshotsTests {
         let store = PlaylistSnapshotStore(
             snapshotService: snapshotService,
             playlistService: playlistService,
+            libraryService: MockLibraryService(),
             isBackendSignedIn: { true }
         )
 
@@ -361,5 +362,69 @@ struct Phase5BArchiveAndSnapshotsTests {
             format: .markdown
         )
         #expect(markdown == "# Playlist Export")
+    }
+
+    @Test("Liked Songs snapshots include every page and preserve library timestamps")
+    @MainActor
+    func likedSongsSnapshotPagination() async throws {
+        let firstTrack = SpotifySavedTrack(
+            addedAt: "2026-11-27T00:00:00Z",
+            track: SpotifyTrack(id: "a", uri: "spotify:track:a", name: "Track A")
+        )
+        let secondTrack = SpotifySavedTrack(
+            addedAt: "2026-11-26T00:00:00.100Z",
+            track: SpotifyTrack(id: "b", uri: "spotify:track:b", name: "Track B")
+        )
+        let libraryService = MockLibraryService(savedTracksPages: [
+            0: .success(SpotifyPaging(items: [firstTrack], total: 2)),
+            1: .success(SpotifyPaging(items: [secondTrack], total: 2))
+        ])
+        let snapshotService = MockPlaylistSnapshotService()
+        let store = PlaylistSnapshotStore(
+            snapshotService: snapshotService,
+            playlistService: MockPlaylistServiceForSnapshot(pages: [:]),
+            libraryService: libraryService,
+            isBackendSignedIn: { true }
+        )
+
+        let snapshotID = PlaylistSnapshotStore.likedSongsSnapshotID(for: "listener-a")
+        #expect(snapshotID != PlaylistSnapshotStore.likedSongsSnapshotID(for: "listener-b"))
+        let creation = await store.createLikedSongsSnapshot(for: "listener-a", note: "Backup")
+        let result = try #require(creation)
+        #expect(result.snapshot.spotifyPlaylistId == snapshotID)
+        #expect(result.snapshot.playlistName == "我点赞的歌曲")
+        #expect(result.snapshot.note == "Backup")
+        #expect(store.snapshots(for: snapshotID) == [result.snapshot])
+        #expect(store.overviews.first?.spotifyPlaylistId == snapshotID)
+
+        let items = await snapshotService.lastUploadedItems
+        #expect(items.map(\.trackUri) == ["spotify:track:a", "spotify:track:b"])
+        #expect(items.map { $0.addedAt != nil } == [true, true])
+
+        let repeatBackup = await store.createLikedSongsSnapshot(for: "listener-a")
+        #expect(repeatBackup?.deduplicated == true)
+        #expect(store.snapshots(for: snapshotID).count == 1)
+    }
+
+    @Test("Liked Songs snapshots never upload a partial library", arguments: [2, 10_001])
+    @MainActor
+    func incompleteLikedSongsSnapshot(total: Int) async {
+        let track = SpotifySavedTrack(track: SpotifyTrack(id: "a", uri: "spotify:track:a", name: "Track A"))
+        let libraryService = MockLibraryService(savedTracksPages: [
+            0: .success(SpotifyPaging(items: [track], total: total)),
+            1: .failure(.rateLimited(retryAfterSeconds: 10, reason: "QUOTA_EXCEEDED"))
+        ])
+        let snapshotService = MockPlaylistSnapshotService()
+        let store = PlaylistSnapshotStore(
+            snapshotService: snapshotService,
+            playlistService: MockPlaylistServiceForSnapshot(pages: [:]),
+            libraryService: libraryService,
+            isBackendSignedIn: { true }
+        )
+
+        let result = await store.createLikedSongsSnapshot(for: "listener")
+        #expect(result == nil)
+        #expect(store.errorMessage != nil)
+        #expect(await snapshotService.snapshots.isEmpty)
     }
 }
