@@ -186,6 +186,181 @@ describe('Phase 5B Scrobbles & Listening Archive', () => {
     expect(recentJson.items[0]?.trackUri).toBe('spotify:track:t2');
     expect(recentJson.items[1]?.totalPlayCount).toBe(2);
   });
+
+  it('merges duration updates, deduplicates cross-device/recently-played overlaps, keeps 14-week heatmap, handles clock skew and multi-artist credits', async () => {
+    const fixedNow = new Date('2026-11-27T12:00:00.000Z');
+    const { app, accessToken } = await createAuthenticatedApp(fixedNow);
+
+    // 1. Live client emits initial 32s threshold scrobble
+    const initialLive = await app.request('/v1/scrobbles', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        items: [
+          {
+            idempotencyKey: 'spotify:track:long#1795689600',
+            trackUri: 'spotify:track:long',
+            trackName: 'Far Away',
+            artistName: 'Jay Chou, Fei Yu-ching',
+            artistId: 'artist-jay',
+            albumName: 'Still Fantasy',
+            albumId: 'album-sf',
+            durationMs: 240_000,
+            listenedMs: 32_000,
+            startedAt: '2026-11-27T10:00:00.000Z',
+            playedAt: '2026-11-27T10:00:32.000Z',
+            deviceName: 'MacBook Pro',
+          },
+        ],
+      }),
+    });
+    expect(initialLive.status).toBe(200);
+    expect(await initialLive.json()).toEqual({ accepted: 1, inserted: 1, duplicates: 0 });
+
+    // 2. Track finishes -> same idempotencyKey updates listenedMs to 235s, AND recently-played backfill
+    //    arrives with a different key + 4s offset -> must merge into the SAME play (not duplicate!)
+    //    Also include:
+    //    - A solo track by Jay Chou 2 minutes in the future (client clock skew)
+    //    - A track from 40 days ago (outside period=day, inside 14-week heatmap)
+    //    - A single artist whose name contains a comma ("Tyler, The Creator")
+    //    - Two back-to-back plays of a 20s short interlude (must NOT be over-deduplicated!)
+    const mergeUpload = await app.request('/v1/scrobbles', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({
+        items: [
+          {
+            idempotencyKey: 'spotify:track:long#1795689600',
+            trackUri: 'spotify:track:long',
+            trackName: 'Far Away',
+            artistName: 'Jay Chou, Fei Yu-ching',
+            artistId: 'artist-jay',
+            albumName: 'Still Fantasy',
+            albumId: 'album-sf',
+            durationMs: 240_000,
+            listenedMs: 235_000,
+            startedAt: '2026-11-27T10:00:00.000Z',
+            playedAt: '2026-11-27T10:03:55.000Z',
+            deviceName: 'MacBook Pro',
+          },
+          {
+            idempotencyKey: 'rp:spotify:track:long#1795689844',
+            trackUri: 'spotify:track:long',
+            trackName: 'Far Away',
+            artistName: 'Jay Chou, Fei Yu-ching',
+            artistId: 'artist-jay',
+            albumName: 'Still Fantasy',
+            albumId: 'album-sf',
+            durationMs: 240_000,
+            listenedMs: 240_000,
+            startedAt: '2026-11-27T10:00:04.000Z',
+            playedAt: '2026-11-27T10:04:04.000Z',
+            deviceName: null,
+          },
+          {
+            idempotencyKey: 'spotify:track:solo#clock-skew',
+            trackUri: 'spotify:track:solo',
+            trackName: 'Mojito',
+            artistName: 'Jay Chou',
+            artistId: 'artist-jay',
+            durationMs: 185_000,
+            listenedMs: 185_000,
+            startedAt: '2026-11-27T11:58:55.000Z',
+            playedAt: '2026-11-27T12:02:00.000Z',
+            deviceName: 'iPhone',
+          },
+          {
+            idempotencyKey: 'spotify:track:tyler#old40d',
+            trackUri: 'spotify:track:tyler',
+            trackName: 'EARFQUAKE',
+            artistName: 'Tyler, The Creator',
+            artistId: 'artist-tyler',
+            durationMs: 190_000,
+            listenedMs: 190_000,
+            startedAt: '2026-10-18T08:00:00.000Z',
+            playedAt: '2026-10-18T08:03:10.000Z',
+            deviceName: 'iPhone',
+          },
+          {
+            idempotencyKey: 'spotify:track:interlude#1',
+            trackUri: 'spotify:track:interlude',
+            trackName: 'Short Loop',
+            artistName: 'Ambient',
+            durationMs: 20_000,
+            listenedMs: 20_000,
+            startedAt: '2026-11-27T09:00:00.000Z',
+            playedAt: '2026-11-27T09:00:20.000Z',
+          },
+          {
+            idempotencyKey: 'spotify:track:interlude#2',
+            trackUri: 'spotify:track:interlude',
+            trackName: 'Short Loop',
+            artistName: 'Ambient',
+            durationMs: 20_000,
+            listenedMs: 20_000,
+            startedAt: '2026-11-27T09:00:20.000Z',
+            playedAt: '2026-11-27T09:00:40.000Z',
+          },
+        ],
+      }),
+    });
+    expect(mergeUpload.status).toBe(200);
+    // Only 4 new plays (solo + old40d + 2 short loops); the 2 updates for `long` merged into the existing play
+    expect(await mergeUpload.json()).toEqual({ accepted: 6, inserted: 4, duplicates: 2 });
+
+    // Check `long` track stats: 1 play, full 240_000 ms duration preserved!
+    const longStatRes = await app.request('/v1/scrobbles/tracks/stats?trackUri=spotify:track:long', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const longStat = (await longStatRes.json()) as { playCount: number; totalListenedMs: number };
+    expect(longStat.playCount).toBe(1);
+    expect(longStat.totalListenedMs).toBe(240_000);
+
+    // Check `period=day`:
+    // - includes clock-skewed Mojito + Far Away + 2 Short Loop plays = 4 plays
+    // - summary.activeDays = 1 (today only)
+    // - heatmap STILL includes 2026-10-18 from 40 days ago (14-week window)!
+    // - Jay Chou aggregates both the collab track and solo track (2 plays, 425_000 ms)
+    const dayStatsRes = await app.request('/v1/scrobbles/stats?period=day&tzOffsetMinutes=0', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    expect(dayStatsRes.status).toBe(200);
+    const dayStats = (await dayStatsRes.json()) as {
+      summary: { totalPlays: number; totalListenedMs: number; activeDays: number; uniqueArtists: number };
+      heatmap: Array<{ date: string; playCount: number }>;
+      topArtists: Array<{ artistName: string; artistId: string | null; playCount: number; totalListenedMs: number }>;
+    };
+
+    expect(dayStats.summary.totalPlays).toBe(4);
+    expect(dayStats.summary.totalListenedMs).toBe(240_000 + 185_000 + 20_000 + 20_000);
+    expect(dayStats.summary.activeDays).toBe(1);
+    expect(dayStats.summary.uniqueArtists).toBe(3); // Jay Chou, Fei Yu-ching, Ambient
+    expect(dayStats.heatmap.map((d) => d.date)).toEqual(['2026-10-18', '2026-11-27']);
+
+    const jayArtist = dayStats.topArtists.find((a) => a.artistName === 'Jay Chou');
+    const feiArtist = dayStats.topArtists.find((a) => a.artistName === 'Fei Yu-ching');
+    expect(jayArtist?.playCount).toBe(2);
+    expect(jayArtist?.totalListenedMs).toBe(425_000);
+    expect(jayArtist?.artistId).toBe('artist-jay');
+    expect(feiArtist?.playCount).toBe(1);
+    expect(feiArtist?.artistId).toBeNull();
+
+    // Check `period=all`: "Tyler, The Creator" stays intact as 1 artist
+    const allStatsRes = await app.request('/v1/scrobbles/stats?period=all&tzOffsetMinutes=0', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const allStats = (await allStatsRes.json()) as {
+      topArtists: Array<{ artistName: string; playCount: number }>;
+    };
+    expect(allStats.topArtists.some((a) => a.artistName === 'Tyler, The Creator')).toBe(true);
+    expect(allStats.topArtists.some((a) => a.artistName === 'The Creator')).toBe(false);
+  });
 });
 
 describe('Phase 5B Playlist Snapshots, Diff & Export', () => {

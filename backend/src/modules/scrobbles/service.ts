@@ -132,16 +132,23 @@ function addDaysToDateKey(dateKey: string, deltaDays: number): string {
   return `${y}-${m}-${d}`;
 }
 
-function computeRangeStart(period: StatsPeriod, now: Date, tzOffsetMinutes: number): Date | null {
-  if (period === 'all') return null;
+const CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1000;
+const HEATMAP_MIN_DAYS = 98; // 14 weeks
 
+function computeStartOfTodayRealMs(now: Date, tzOffsetMinutes: number): number {
   const shiftedNow = new Date(now.getTime() + tzOffsetMinutes * 60_000);
   const startOfTodayUtc = Date.UTC(
     shiftedNow.getUTCFullYear(),
     shiftedNow.getUTCMonth(),
     shiftedNow.getUTCDate()
   );
-  const startOfTodayRealMs = startOfTodayUtc - tzOffsetMinutes * 60_000;
+  return startOfTodayUtc - tzOffsetMinutes * 60_000;
+}
+
+function computeRangeStart(period: StatsPeriod, now: Date, tzOffsetMinutes: number): Date | null {
+  if (period === 'all') return null;
+
+  const startOfTodayRealMs = computeStartOfTodayRealMs(now, tzOffsetMinutes);
 
   switch (period) {
     case 'day':
@@ -153,6 +160,41 @@ function computeRangeStart(period: StatsPeriod, now: Date, tzOffsetMinutes: numb
     case 'year':
       return new Date(startOfTodayRealMs - 364 * 24 * 60 * 60 * 1000);
   }
+}
+
+export function extractArtistNames(rawArtistName: string): string[] {
+  const trimmed = rawArtistName.trim();
+  if (!trimmed) return [];
+
+  const rawParts = trimmed
+    .split(/,\s+|、/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+
+  if (rawParts.length <= 1) {
+    return [trimmed];
+  }
+
+  // Recombine names containing an internal comma like "Tyler, The Creator" or "Earth, Wind & Fire"
+  const merged: string[] = [];
+  for (const part of rawParts) {
+    if (merged.length > 0 && /^the\b/i.test(part)) {
+      merged[merged.length - 1] = `${merged[merged.length - 1]}, ${part}`;
+    } else {
+      merged.push(part);
+    }
+  }
+
+  const deduped: string[] = [];
+  const seen = new Set<string>();
+  for (const name of merged) {
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      deduped.push(name);
+    }
+  }
+  return deduped.length > 0 ? deduped : [trimmed];
 }
 
 export class ScrobbleService {
@@ -257,21 +299,31 @@ export class ScrobbleService {
     options: { period: StatsPeriod; tzOffsetMinutes: number; limit: number }
   ): Promise<ListeningStatsResponseDTO> {
     const currentNow = this.now();
+    const effectiveEndMs = currentNow.getTime() + CLOCK_SKEW_TOLERANCE_MS;
     const rangeStart = computeRangeStart(options.period, currentNow, options.tzOffsetMinutes);
+    const startOfTodayRealMs = computeStartOfTodayRealMs(currentNow, options.tzOffsetMinutes);
+    const minHeatmapStartMs = startOfTodayRealMs - (HEATMAP_MIN_DAYS - 1) * 24 * 60 * 60 * 1000;
+    const heatmapStartMs =
+      rangeStart === null ? null : Math.min(rangeStart.getTime(), minHeatmapStartMs);
+
     const allRows = await this.repository.listAllByUser(userId);
     const globalTrackMeta = this.buildGlobalTrackMetadata(allRows);
     const globalArtistFirstSeen = new Map<string, Date>();
     const globalAlbumFirstSeen = new Map<string, Date>();
 
     for (const row of allRows) {
-      const artistKey = row.artistName.trim().toLowerCase();
-      const prevArtist = globalArtistFirstSeen.get(artistKey);
-      if (!prevArtist || row.playedAt.getTime() < prevArtist.getTime()) {
-        globalArtistFirstSeen.set(artistKey, row.playedAt);
+      const artists = extractArtistNames(row.artistName);
+      for (const artist of artists) {
+        const artistKey = artist.toLowerCase();
+        const prevArtist = globalArtistFirstSeen.get(artistKey);
+        if (!prevArtist || row.playedAt.getTime() < prevArtist.getTime()) {
+          globalArtistFirstSeen.set(artistKey, row.playedAt);
+        }
       }
 
       if (row.albumName && row.albumName.trim().length > 0) {
-        const albumKey = `${row.albumName.trim().toLowerCase()}::${artistKey}`;
+        const primaryArtistKey = (artists[0] ?? row.artistName.trim()).toLowerCase();
+        const albumKey = `${row.albumName.trim().toLowerCase()}::${primaryArtistKey}`;
         const prevAlbum = globalAlbumFirstSeen.get(albumKey);
         if (!prevAlbum || row.playedAt.getTime() < prevAlbum.getTime()) {
           globalAlbumFirstSeen.set(albumKey, row.playedAt);
@@ -283,15 +335,33 @@ export class ScrobbleService {
       ? allRows.filter(
           (row) =>
             row.playedAt.getTime() >= rangeStart.getTime() &&
-            row.playedAt.getTime() <= currentNow.getTime()
+            row.playedAt.getTime() <= effectiveEndMs
         )
-      : allRows;
+      : allRows.filter((row) => row.playedAt.getTime() <= effectiveEndMs);
+
+    const heatmapRows =
+      heatmapStartMs !== null
+        ? allRows.filter(
+            (row) =>
+              row.playedAt.getTime() >= heatmapStartMs &&
+              row.playedAt.getTime() <= effectiveEndMs
+          )
+        : allRows.filter((row) => row.playedAt.getTime() <= effectiveEndMs);
 
     let totalListenedMs = 0;
     const uniqueTrackSet = new Set<string>();
     const uniqueArtistSet = new Set<string>();
     const uniqueAlbumSet = new Set<string>();
+    const periodActiveDates = new Set<string>();
     const heatmapMap = new Map<string, { playCount: number; listenedMs: number }>();
+
+    for (const row of heatmapRows) {
+      const dateKey = toLocalDateKey(row.playedAt, options.tzOffsetMinutes);
+      const dayBucket = heatmapMap.get(dateKey) ?? { playCount: 0, listenedMs: 0 };
+      dayBucket.playCount += 1;
+      dayBucket.listenedMs += row.listenedMs;
+      heatmapMap.set(dateKey, dayBucket);
+    }
 
     const trackAgg = new Map<
       string,
@@ -330,15 +400,10 @@ export class ScrobbleService {
     for (const row of periodRows) {
       totalListenedMs += row.listenedMs;
       uniqueTrackSet.add(row.trackUri);
+      periodActiveDates.add(toLocalDateKey(row.playedAt, options.tzOffsetMinutes));
 
-      const artistKey = row.artistName.trim().toLowerCase();
-      uniqueArtistSet.add(artistKey);
-
-      const dateKey = toLocalDateKey(row.playedAt, options.tzOffsetMinutes);
-      const dayBucket = heatmapMap.get(dateKey) ?? { playCount: 0, listenedMs: 0 };
-      dayBucket.playCount += 1;
-      dayBucket.listenedMs += row.listenedMs;
-      heatmapMap.set(dateKey, dayBucket);
+      const artists = extractArtistNames(row.artistName);
+      const primaryArtistKey = (artists[0] ?? row.artistName.trim()).toLowerCase();
 
       const existingTrack = trackAgg.get(row.trackUri);
       if (existingTrack) {
@@ -357,30 +422,37 @@ export class ScrobbleService {
         });
       }
 
-      const existingArtist = artistAgg.get(artistKey);
-      if (existingArtist) {
-        existingArtist.playCount += 1;
-        existingArtist.totalListenedMs += row.listenedMs;
-        existingArtist.trackURIs.add(row.trackUri);
-        if (!existingArtist.artworkUrl && row.artworkUrl) {
-          existingArtist.artworkUrl = row.artworkUrl;
+      for (let i = 0; i < artists.length; i += 1) {
+        const artistName = artists[i]!;
+        const artistKey = artistName.toLowerCase();
+        const candidateArtistId = i === 0 ? row.artistId : null;
+        uniqueArtistSet.add(artistKey);
+
+        const existingArtist = artistAgg.get(artistKey);
+        if (existingArtist) {
+          existingArtist.playCount += 1;
+          existingArtist.totalListenedMs += row.listenedMs;
+          existingArtist.trackURIs.add(row.trackUri);
+          if (!existingArtist.artworkUrl && row.artworkUrl) {
+            existingArtist.artworkUrl = row.artworkUrl;
+          }
+          if (!existingArtist.artistId && candidateArtistId) {
+            existingArtist.artistId = candidateArtistId;
+          }
+        } else {
+          artistAgg.set(artistKey, {
+            artistName,
+            artistId: candidateArtistId,
+            artworkUrl: row.artworkUrl,
+            playCount: 1,
+            totalListenedMs: row.listenedMs,
+            trackURIs: new Set([row.trackUri]),
+          });
         }
-        if (!existingArtist.artistId && row.artistId) {
-          existingArtist.artistId = row.artistId;
-        }
-      } else {
-        artistAgg.set(artistKey, {
-          artistName: row.artistName,
-          artistId: row.artistId,
-          artworkUrl: row.artworkUrl,
-          playCount: 1,
-          totalListenedMs: row.listenedMs,
-          trackURIs: new Set([row.trackUri]),
-        });
       }
 
       if (row.albumName && row.albumName.trim().length > 0) {
-        const albumKey = `${row.albumName.trim().toLowerCase()}::${artistKey}`;
+        const albumKey = `${row.albumName.trim().toLowerCase()}::${primaryArtistKey}`;
         uniqueAlbumSet.add(albumKey);
         const existingAlbum = albumAgg.get(albumKey);
         if (existingAlbum) {
@@ -486,7 +558,7 @@ export class ScrobbleService {
         uniqueTracks: uniqueTrackSet.size,
         uniqueArtists: uniqueArtistSet.size,
         uniqueAlbums: uniqueAlbumSet.size,
-        activeDays: heatmapMap.size,
+        activeDays: periodActiveDates.size,
         currentStreakDays,
       },
       heatmap,

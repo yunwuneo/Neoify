@@ -38,6 +38,10 @@ struct ListeningArchiveView: View {
                 } else {
                     periodPickerBar
 
+                    if reporter.needsRecentlyPlayedScope {
+                        scopeUpgradeNotice
+                    }
+
                     if statsStore.isLoading && statsStore.stats == nil {
                         ProgressView("正在加载个人听歌档案…")
                             .tint(accentColor)
@@ -78,25 +82,25 @@ struct ListeningArchiveView: View {
                 if backendSession.isSignedIn {
                     Button {
                         Task {
-                            _ = await reporter.flushPending()
+                            _ = await session.syncListeningArchiveHistory(force: true)
                             await statsStore.loadArchive(period: selectedPeriod)
                         }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
                     .disabled(statsStore.isLoading)
-                    .help("刷新听歌档案")
+                    .help("同步后台听歌历史并刷新档案")
                 }
             }
         }
         .refreshable {
-            _ = await reporter.flushPending()
+            _ = await session.syncListeningArchiveHistory(force: true)
             await statsStore.loadArchive(period: selectedPeriod)
         }
         .task {
             selectedPeriod = statsStore.selectedPeriod
             if backendSession.isSignedIn {
-                _ = await reporter.flushPending()
+                _ = await session.syncListeningArchiveHistory(force: true)
                 await statsStore.loadArchive(period: selectedPeriod)
             }
         }
@@ -220,6 +224,16 @@ struct ListeningArchiveView: View {
                 Label("本地离线队列还有 \(reporter.pendingCount) 条待同步记录", systemImage: "clock.badge.exclamationmark")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if let syncedAt = reporter.lastHistoryBackfillAt {
+                Label {
+                    Text("已自动校验 Spotify 最近播放历史（")
+                    + Text(syncedAt, style: .relative)
+                    + Text("前）")
+                } icon: {
+                    Image(systemName: "checkmark.icloud")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .padding(16)
@@ -454,6 +468,26 @@ struct ListeningArchiveView: View {
             HapticFeedbackManager.selection()
             Task { await session.playerStore.playTracks(uris: [item.trackUri]) }
         }
+    }
+
+    private var scopeUpgradeNotice: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                .font(.title3)
+                .foregroundStyle(.orange)
+                .padding(.top, 2)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("需补充 Spotify「最近播放历史」权限")
+                    .font(.subheadline.weight(.semibold))
+                Text("当前登录态尚未授权 user-read-recently-played，锁屏或后台期间的听歌记录暂时无法自动补全。请前往「设置 → Spotify 账号」退出并重新登录后即可开启自动回补。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .neoifyGlassCard(cornerRadius: 16, tint: .orange.opacity(0.10))
     }
 
     private var unauthenticatedNotice: some View {

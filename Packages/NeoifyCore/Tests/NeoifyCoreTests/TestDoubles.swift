@@ -70,6 +70,7 @@ actor MockPlayerService: PlayerServicing {
     var playbackStateResult: Result<PlaybackState?, Error> = .success(nil)
     var devicesResult: Result<[PlaybackDevice], Error> = .success([])
     var queueResult: Result<PlaybackQueue, Error> = .success(PlaybackQueue(currentlyPlaying: nil, queue: []))
+    var recentlyPlayedResult: Result<SpotifyRecentlyPlayedResponse, Error> = .success(SpotifyRecentlyPlayedResponse(items: []))
 
     var playError: Error?
     var pauseError: Error?
@@ -83,6 +84,7 @@ actor MockPlayerService: PlayerServicing {
 
     private(set) var fetchStateCalls = 0
     private(set) var fetchDevicesCalls = 0
+    private(set) var fetchRecentlyPlayedCalls: [(limit: Int, afterMs: Int64?)] = []
     private(set) var seekCalls: [Int] = []
     private(set) var volumeCalls: [Int] = []
     private(set) var playCalls = 0
@@ -97,6 +99,10 @@ actor MockPlayerService: PlayerServicing {
 
     func setDevices(_ result: Result<[PlaybackDevice], Error>) {
         devicesResult = result
+    }
+
+    func setRecentlyPlayed(_ result: Result<SpotifyRecentlyPlayedResponse, Error>) {
+        recentlyPlayedResult = result
     }
 
     func setPauseError(_ error: Error?) {
@@ -131,6 +137,11 @@ actor MockPlayerService: PlayerServicing {
 
     func fetchQueue() async throws -> PlaybackQueue {
         try queueResult.get()
+    }
+
+    func fetchRecentlyPlayed(limit: Int, afterMs: Int64?) async throws -> SpotifyRecentlyPlayedResponse {
+        fetchRecentlyPlayedCalls.append((limit: limit, afterMs: afterMs))
+        return try recentlyPlayedResult.get()
     }
 
     func transferPlayback(deviceID: String, play: Bool) async throws {

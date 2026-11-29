@@ -64,6 +64,8 @@ public final class PlayerStore {
     private var reconciliationTask: Task<Void, Never>?
     private var artworkCacheTask: Task<Void, Never>?
     private var lastPublishedSnapshot: WidgetPlaybackSnapshot?
+    private var lastRecentlyPlayedSyncAt: Date?
+    private var isSyncingRecentlyPlayed = false
 
     public init(
         playerService: any PlayerServicing,
@@ -166,9 +168,56 @@ public final class PlayerStore {
 
         if active {
             startPollingLoop()
+            if scrobbleReporter != nil {
+                Task { [weak self] in
+                    _ = await self?.syncRecentlyPlayedHistory(force: false)
+                }
+            }
         } else {
+            scrobbleReporter?.handlePlaybackSuspended(interpolatedProgressMs: interpolatedProgressMs())
             pollingTask?.cancel()
             pollingTask = nil
+        }
+    }
+
+    /// Incrementally fetches Spotify `recently-played` history to backfill plays that happened while
+    /// Neoify was backgrounded, closed, or controlled from another device.
+    @discardableResult
+    public func syncRecentlyPlayedHistory(force: Bool = false) async -> Int {
+        guard let scrobbleReporter, !isRateLimited, !isSyncingRecentlyPlayed else {
+            return 0
+        }
+
+        let now = clock.wallNow()
+        let minInterval: TimeInterval = force ? 15 : 60
+        if let lastSync = lastRecentlyPlayedSyncAt, now.timeIntervalSince(lastSync) < minInterval {
+            return 0
+        }
+
+        isSyncingRecentlyPlayed = true
+        defer { isSyncingRecentlyPlayed = false }
+
+        do {
+            let response = try await playerService.fetchRecentlyPlayed(
+                limit: 50,
+                afterMs: scrobbleReporter.lastRecentlyPlayedAfterMs
+            )
+            clearRateLimitIfExpired()
+            lastRecentlyPlayedSyncAt = clock.wallNow()
+            return scrobbleReporter.ingestRecentlyPlayed(response)
+        } catch let error as SpotifyError {
+            switch error {
+            case .forbidden:
+                scrobbleReporter.markNeedsRecentlyPlayedScope(true)
+                lastRecentlyPlayedSyncAt = clock.wallNow()
+            case .rateLimited:
+                await handleError(error, triggerDeviceFallbackIfNeeded: false)
+            default:
+                break
+            }
+            return 0
+        } catch {
+            return 0
         }
     }
 
@@ -725,6 +774,9 @@ public final class PlayerStore {
         scrubbingProgressMs = nil
         playbackCacheStore?.clear()
         scrobbleReporter?.resetActiveSession()
+        scrobbleReporter?.markNeedsRecentlyPlayedScope(false)
+        lastRecentlyPlayedSyncAt = nil
+        isSyncingRecentlyPlayed = false
         updateAnchor(progressMs: 0, isPlaying: false)
         publishWidgetSnapshot(isAuthenticated: false, forceReload: true)
     }

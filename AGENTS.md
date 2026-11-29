@@ -95,6 +95,7 @@ user-read-private
 user-read-playback-state
 user-modify-playback-state
 user-read-currently-playing
+user-read-recently-played
 playlist-read-private
 playlist-read-collaborative
 playlist-modify-public
@@ -238,8 +239,8 @@ Neoify/
    - `NeoifyCore` 新增 `Backend/` 模块（`BackendConfiguration`、`BackendAuthManager` actor 单飞刷新、`BackendAPIClient`），凭证统一存入 Keychain；设置页支持配置后端地址、邮箱登录与 Sign in with Apple。
 
 #### Phase 5B（已完成）：长期听歌档案与歌单防丢快照
-1. **端侧无感上报（Scrobbling）**：
-   - 在 `PlayerStore` 中挂载 `ScrobbleReporter`：曲目连续播放达到阈值（≥ 30 秒或 ≥ 50% 时长）后生成带幂等键（`track_uri + started_at`）的记录写入本地离线队列，批量 `POST /v1/scrobbles` 上报，零额外 Spotify API 配额消耗，弱网/服务端重启自动重试。
+1. **端侧无感上报与后台历史回补（Scrobbling）**：
+   - 在 `PlayerStore` 中挂载 `ScrobbleReporter`：曲目连续播放达到阈值（≥ 30 秒或 ≥ 50% 时长）后按真实 `progress_ms` 推进持续更新完整聆听时长（切歌、暂停、退后台均落盘更新），结合增量 `GET /v1/me/player/recently-played`（`user-read-recently-played`）自动补全锁屏、后台及其他设备期间的播放记录；后端支持按幂等键与同曲目播放时间窗口自动去重合并（保留最大 `listened_ms`）。
 2. **个人音乐档案与统计**：
    - 提供按日/周/月/年维度的听歌时长、热力图、Top 曲目/艺人/专辑、单曲累计播放次数与“首次发现时间”统计视图。
 3. **歌单防丢快照**：

@@ -156,8 +156,14 @@ public final class AppSessionStore {
             isUploadAllowed: { [weak backendSession] in backendSession?.isSignedIn ?? false },
             clock: clock,
             onScrobbleFlushed: { [weak listeningStatsStore, weak playerStore] in
-                guard let listeningStatsStore, let uri = playerStore?.currentTrack?.uri else { return }
-                Task { await listeningStatsStore.loadTrackStat(for: uri, force: true) }
+                guard let listeningStatsStore else { return }
+                let uri = playerStore?.currentTrack?.uri
+                Task {
+                    if let uri {
+                        await listeningStatsStore.loadTrackStat(for: uri, force: true)
+                    }
+                    await listeningStatsStore.refreshIfLoaded()
+                }
             }
         )
         let playlistSnapshotStore = PlaylistSnapshotStore(
@@ -350,6 +356,7 @@ public final class AppSessionStore {
             let user = try await userService.fetchCurrentUser()
             errorMessage = nil
             phase = .authenticated(user)
+            scrobbleReporter.markNeedsRecentlyPlayedScope(false)
             playerStore.setForegroundActive(true)
             await libraryStore.loadPlaylists(reset: true)
             await libraryStore.loadSavedTracks(reset: true)
@@ -359,9 +366,18 @@ public final class AppSessionStore {
         }
     }
 
+    /// Backfills background/offline Spotify listening history and flushes all pending scrobbles.
+    @discardableResult
+    public func syncListeningArchiveHistory(force: Bool = false) async -> Int {
+        let backfilled = await playerStore.syncRecentlyPlayedHistory(force: force)
+        _ = await scrobbleReporter.flushPending()
+        return backfilled
+    }
+
     public func signOut() async {
         errorMessage = nil
         try? await authManager.signOut()
+        scrobbleReporter.resetHistoryCursor()
         playerStore.clearState()
         libraryStore.clearState()
         searchStore.clearState()

@@ -53,6 +53,25 @@ public final class ListeningStatsStore {
         }
     }
 
+    public func refreshIfLoaded() async {
+        guard stats != nil, !isLoading, isBackendSignedIn() else { return }
+        do {
+            let tzOffsetMinutes = TimeZone.current.secondsFromGMT() / 60
+            async let statsTask = scrobbleService.fetchStats(
+                period: selectedPeriod,
+                tzOffsetMinutes: tzOffsetMinutes,
+                limit: 15
+            )
+            async let recentTask = scrobbleService.fetchRecent(limit: 30)
+
+            let (fetchedStats, fetchedRecent) = try await (statsTask, recentTask)
+            stats = fetchedStats
+            recentScrobbles = fetchedRecent
+        } catch {
+            // Silent background refresh; keep existing archive UI intact.
+        }
+    }
+
     public func loadTrackStat(for trackURI: String?, force: Bool = false) async {
         guard let trackURI, !trackURI.isEmpty, isBackendSignedIn() else {
             currentTrackStat = nil

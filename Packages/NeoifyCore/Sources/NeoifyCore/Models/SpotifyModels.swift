@@ -887,6 +887,78 @@ public struct PlaybackQueue: Codable, Sendable, Equatable {
     }
 }
 
+public struct SpotifyRecentlyPlayedCursors: Codable, Sendable, Equatable {
+    public let after: String?
+    public let before: String?
+
+    public init(after: String? = nil, before: String? = nil) {
+        self.after = after
+        self.before = before
+    }
+}
+
+public struct SpotifyPlayHistoryItem: Codable, Sendable, Equatable, Identifiable {
+    public let track: SpotifyTrack
+    public let playedAt: String
+    public let context: PlaybackContext?
+
+    public var id: String {
+        "\(track.uri)#\(playedAt)"
+    }
+
+    public init(track: SpotifyTrack, playedAt: String, context: PlaybackContext? = nil) {
+        self.track = track
+        self.playedAt = playedAt
+        self.context = context
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case track
+        case playedAt = "played_at"
+        case context
+    }
+}
+
+public struct SpotifyRecentlyPlayedResponse: Codable, Sendable, Equatable {
+    public let items: [SpotifyPlayHistoryItem]
+    public let next: String?
+    public let cursors: SpotifyRecentlyPlayedCursors?
+    public let limit: Int?
+    public let href: String?
+
+    public init(
+        items: [SpotifyPlayHistoryItem],
+        next: String? = nil,
+        cursors: SpotifyRecentlyPlayedCursors? = nil,
+        limit: Int? = nil,
+        href: String? = nil
+    ) {
+        self.items = items
+        self.next = next
+        self.cursors = cursors
+        self.limit = limit
+        self.href = href
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case items
+        case next
+        case cursors
+        case limit
+        case href
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawItems = try container.decodeIfPresent([SpotifyPlayHistoryItem?].self, forKey: .items) ?? []
+        items = rawItems.compactMap { $0 }
+        next = try container.decodeIfPresent(String.self, forKey: .next)
+        cursors = try container.decodeIfPresent(SpotifyRecentlyPlayedCursors.self, forKey: .cursors)
+        limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+        href = try container.decodeIfPresent(String.self, forKey: .href)
+    }
+}
+
 public enum SpotifySearchType: String, Codable, Sendable, Equatable, CaseIterable {
     case track
     case album

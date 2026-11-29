@@ -363,6 +363,26 @@ public extension SpotifyEndpoint {
         SpotifyEndpoint(path: "/v1/me/player/queue", method: .get)
     }
 
+    /// Fetch up to 50 recently played tracks (`GET /v1/me/player/recently-played`).
+    /// Used for low-cost background/offline listening history backfill.
+    static func recentlyPlayed(
+        limit: Int = 50,
+        afterMs: Int64? = nil,
+        beforeMs: Int64? = nil
+    ) -> SpotifyEndpoint {
+        var items = [URLQueryItem(name: "limit", value: String(max(1, min(limit, 50))))]
+        if let afterMs {
+            items.append(URLQueryItem(name: "after", value: String(afterMs)))
+        } else if let beforeMs {
+            items.append(URLQueryItem(name: "before", value: String(beforeMs)))
+        }
+        return SpotifyEndpoint(
+            path: "/v1/me/player/recently-played",
+            method: .get,
+            queryItems: items
+        )
+    }
+
     static func addToQueue(uri: String, deviceID: String? = nil) -> SpotifyEndpoint {
         var items = [URLQueryItem(name: "uri", value: uri)]
         items.append(contentsOf: deviceQuery(deviceID))

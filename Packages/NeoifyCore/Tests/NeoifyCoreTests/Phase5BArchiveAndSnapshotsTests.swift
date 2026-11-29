@@ -203,6 +203,7 @@ struct Phase5BArchiveAndSnapshotsTests {
         let reporter = ScrobbleReporter(
             scrobbleService: service,
             queueStore: queueStore,
+            cursorStore: InMemoryScrobbleCursorStore(),
             isUploadAllowed: { flag.isSignedIn },
             clock: clock
         )
@@ -287,6 +288,165 @@ struct Phase5BArchiveAndSnapshotsTests {
         #expect(reporter.pendingCount == 0)
         #expect(queueStore.loadPending().isEmpty)
         #expect(await service.totalUploadedRecords() == 2)
+    }
+
+    @Test("ScrobbleReporter updates full track duration, ignores stalled progress, and handles background suspension")
+    @MainActor
+    func scrobbleReporterFullDurationAndStalledProgressGuard() async {
+        let clock = TestClock()
+        let queueStore = InMemoryScrobbleQueueStore()
+        let cursorStore = InMemoryScrobbleCursorStore()
+        let service = MockScrobbleService()
+
+        let reporter = ScrobbleReporter(
+            scrobbleService: service,
+            queueStore: queueStore,
+            cursorStore: cursorStore,
+            isUploadAllowed: { false }, // Keep in queue so we can inspect exact persisted records
+            clock: clock
+        )
+
+        let device = PlaybackDevice(id: "d1", isActive: true, name: "MacBook Pro", type: "Computer")
+        let trackA = SpotifyTrack(
+            id: "full-track",
+            uri: "spotify:track:full-track",
+            name: "Full Song",
+            durationMs: 240_000,
+            artists: [SpotifyArtist(id: "a1", name: "Artist A")]
+        )
+        let trackB = SpotifyTrack(
+            id: "stalled-track",
+            uri: "spotify:track:stalled-track",
+            name: "Paused Externally",
+            durationMs: 200_000,
+            artists: [SpotifyArtist(id: "a2", name: "Artist B")]
+        )
+
+        // Start Track A and listen continuously for 180s in 15s polling steps
+        reporter.observePlayback(
+            state: PlaybackState(device: device, progressMs: 0, isPlaying: true, item: trackA),
+            interpolatedProgressMs: 0
+        )
+        for step in 1 ... 12 {
+            clock.advance(by: .seconds(15))
+            let pos = step * 15_000
+            reporter.observePlayback(
+                state: PlaybackState(device: device, progressMs: pos, isPlaying: true, item: trackA),
+                interpolatedProgressMs: pos
+            )
+        }
+
+        // Background suspension at 190s -> finalizes up to 190s and persists to disk
+        clock.advance(by: .seconds(10))
+        reporter.handlePlaybackSuspended(interpolatedProgressMs: 190_000)
+        #expect(queueStore.loadPending().count == 1)
+        #expect(queueStore.loadPending().first?.listenedMs == 190_000)
+
+        // Resume from background 40s later while same track continued playing to 230s
+        clock.advance(by: .seconds(40))
+        reporter.observePlayback(
+            state: PlaybackState(device: device, progressMs: 230_000, isPlaying: true, item: trackA),
+            interpolatedProgressMs: 230_000
+        )
+
+        // Switch to Track B at 240s -> Track A should have full ~240s duration under the SAME idempotencyKey!
+        clock.advance(by: .seconds(10))
+        reporter.observePlayback(
+            state: PlaybackState(device: device, progressMs: 0, isPlaying: true, item: trackB),
+            interpolatedProgressMs: 0
+        )
+        #expect(queueStore.loadPending().count == 1)
+        #expect(queueStore.loadPending().first?.trackUri == "spotify:track:full-track")
+        #expect(queueStore.loadPending().first?.listenedMs == 240_000)
+
+        // Track B plays 5s, then pauses externally on Spotify (progress stays at 5_000 while wall clock advances 45s)
+        clock.advance(by: .seconds(5))
+        reporter.observePlayback(
+            state: PlaybackState(device: device, progressMs: 5_000, isPlaying: true, item: trackB),
+            interpolatedProgressMs: 5_000
+        )
+        clock.advance(by: .seconds(45))
+        reporter.observePlayback(
+            state: PlaybackState(device: device, progressMs: 5_000, isPlaying: false, item: trackB),
+            interpolatedProgressMs: 5_000
+        )
+        // Must NOT falsely enqueue Track B since progress never moved past 5s!
+        #expect(queueStore.loadPending().count == 1)
+    }
+
+    @Test("ScrobbleReporter ingests Spotify recently-played history incrementally and PlayerStore handles 403 scope gracefully")
+    @MainActor
+    func recentlyPlayedBackfillAndScopeFallback() async {
+        let clock = TestClock()
+        let queueStore = InMemoryScrobbleQueueStore()
+        let cursorStore = InMemoryScrobbleCursorStore()
+        let scrobbleService = MockScrobbleService()
+
+        let reporter = ScrobbleReporter(
+            scrobbleService: scrobbleService,
+            queueStore: queueStore,
+            cursorStore: cursorStore,
+            isUploadAllowed: { false },
+            clock: clock
+        )
+
+        let playerService = MockPlayerService()
+        let playerStore = PlayerStore(
+            playerService: playerService,
+            libraryService: MockLibraryService(),
+            clock: clock,
+            scrobbleReporter: reporter
+        )
+
+        // 1. Missing scope returns 403 -> marks needsRecentlyPlayedScope without polluting playback error banner
+        await playerService.setRecentlyPlayed(.failure(SpotifyError.forbidden(message: "Insufficient client scope")))
+        let countOn403 = await playerStore.syncRecentlyPlayedHistory(force: true)
+        #expect(countOn403 == 0)
+        #expect(reporter.needsRecentlyPlayedScope == true)
+        #expect(playerStore.lastErrorMessage == nil)
+
+        // 2. After re-auth, recently-played returns 2 background tracks
+        clock.advance(by: .seconds(20))
+        let historyTrack1 = SpotifyTrack(
+            id: "bg-1",
+            uri: "spotify:track:bg-1",
+            name: "Background Song 1",
+            durationMs: 210_000,
+            artists: [SpotifyArtist(id: "ar1", name: "Artist One")]
+        )
+        let historyTrack2 = SpotifyTrack(
+            id: "bg-2",
+            uri: "spotify:track:bg-2",
+            name: "Background Song 2",
+            durationMs: 180_000,
+            artists: [SpotifyArtist(id: "ar2", name: "Artist Two")]
+        )
+        let response = SpotifyRecentlyPlayedResponse(
+            items: [
+                SpotifyPlayHistoryItem(track: historyTrack2, playedAt: "2026-11-27T10:10:00.250Z"),
+                SpotifyPlayHistoryItem(track: historyTrack1, playedAt: "2026-11-27T10:05:00Z")
+            ],
+            cursors: SpotifyRecentlyPlayedCursors(after: "1795774200250", before: "1795773900000")
+        )
+        await playerService.setRecentlyPlayed(.success(response))
+
+        let backfilled = await playerStore.syncRecentlyPlayedHistory(force: true)
+        #expect(backfilled == 2)
+        #expect(reporter.needsRecentlyPlayedScope == false)
+        #expect(reporter.pendingCount == 2)
+        #expect(cursorStore.loadLastRecentlyPlayedAfterMs() == 1_795_774_200_250)
+
+        let queued = queueStore.loadPending()
+        #expect(queued.map(\.trackUri) == ["spotify:track:bg-1", "spotify:track:bg-2"])
+        #expect(queued.map(\.listenedMs) == [210_000, 180_000])
+
+        // 3. Re-syncing the same payload skips already-ingested timestamps via cursor
+        clock.advance(by: .seconds(20))
+        let duplicateBackfill = await playerStore.syncRecentlyPlayedHistory(force: true)
+        #expect(duplicateBackfill == 0)
+        #expect(reporter.pendingCount == 2)
+        let calls = await playerService.fetchRecentlyPlayedCalls
+        #expect(calls.last?.afterMs == 1_795_774_200_250)
     }
 
     @Test("PlaylistSnapshotHasher produces deterministic SHA-256 hash sensitive to order and availability")

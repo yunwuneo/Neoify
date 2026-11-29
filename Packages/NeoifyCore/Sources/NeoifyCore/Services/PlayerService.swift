@@ -4,6 +4,7 @@ public protocol PlayerServicing: Sendable {
     func fetchPlaybackState() async throws -> PlaybackState?
     func fetchAvailableDevices() async throws -> [PlaybackDevice]
     func fetchQueue() async throws -> PlaybackQueue
+    func fetchRecentlyPlayed(limit: Int, afterMs: Int64?) async throws -> SpotifyRecentlyPlayedResponse
     func transferPlayback(deviceID: String, play: Bool) async throws
     func play(
         deviceID: String?,
@@ -41,6 +42,16 @@ public final class PlayerService: PlayerServicing, Sendable {
 
     public func fetchQueue() async throws -> PlaybackQueue {
         try await apiClient.request(.playbackQueue, as: PlaybackQueue.self)
+    }
+
+    public func fetchRecentlyPlayed(
+        limit: Int = 50,
+        afterMs: Int64? = nil
+    ) async throws -> SpotifyRecentlyPlayedResponse {
+        try await apiClient.request(
+            .recentlyPlayed(limit: limit, afterMs: afterMs),
+            as: SpotifyRecentlyPlayedResponse.self
+        )
     }
 
     public func transferPlayback(deviceID: String, play: Bool) async throws {
